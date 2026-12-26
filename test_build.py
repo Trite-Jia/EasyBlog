@@ -8,6 +8,35 @@ from build import build, ROOT
 
 
 class DirectoryTest(unittest.TestCase):
+    def test_attachments(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            shutil.copytree(ROOT / "assets", root / "assets")
+            shutil.copy(ROOT / "page.html", root)
+            folder = root / "posts/工具/IDEA"
+            assets = folder / "assets"
+            assets.mkdir(parents=True)
+            files = ["图片 1.png", "demo.GIF", "clip.mp4", "clip.webm", "手册.pdf"]
+            for name in files + ["unused.png", "private.md"]:
+                (assets / name).write_bytes(name.encode())
+            (folder / "Git.md").write_text(
+                '![图](assets/图片%201.png) ![动画](./assets/demo.GIF)\n\n'
+                '[视频](assets/clip.mp4#t=2) ![演示](assets/clip.webm)\n\n'
+                '[下载](assets/手册.pdf) ![手册](assets/手册.pdf)\n\n'
+                '[外部](https://example.org/assets/document.pdf)\n\n'
+                '[**截图**](assets/图片%201.png)', encoding="utf-8")
+            build(root)
+            dest = root / "_site/EasyBlog/posts/工具/IDEA"
+            html = (dest / "Git.html").read_text(encoding="utf-8")
+            self.assertEqual(html.count("<video controls"), 2)
+            self.assertIn('src="assets/clip.mp4#t=2"', html)
+            self.assertIn('src="assets/demo.GIF"', html)
+            self.assertEqual(html.count('download="手册.pdf"'), 2)
+            self.assertIn('<a href="https://example.org/assets/document.pdf">', html)
+            self.assertEqual(sorted(p.name for p in (dest / "assets").iterdir()), sorted(files))
+            for name in files:
+                self.assertEqual((dest / "assets" / name).read_bytes(), name.encode())
+
     def test_tree(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

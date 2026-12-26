@@ -2,6 +2,7 @@
 import posixpath
 import re
 import shutil
+import sys
 from dataclasses import dataclass, field
 from html import escape
 from pathlib import Path
@@ -35,7 +36,84 @@ def natural_key(path):
             for p in re.split(r"(\d+)", path.name.casefold())]
 
 
-def render_post(path, source, links):
+IMAGES = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif", ".bmp", ".svg"}
+VIDEOS = {".mp4", ".webm", ".ogv", ".mov", ".m4v"}
+
+
+def copy_asset(path, url, output):
+    """Copy only referenced media under this note's assets directory."""
+    relative = posixpath.normpath(unquote(url.path))
+    if not relative.startswith("assets/") or "\\" in relative or ":" in relative:
+        return None
+    asset = path.parent / relative
+    if asset.suffix.lower() not in IMAGES | VIDEOS | {".pdf"}:
+        return None
+    if (not asset.is_file() or asset.resolve() != asset.absolute()
+            or any(part.startswith(".") for part in Path(relative).parts)):
+        print(f"Missing or inaccessible attachment: {path} -> {relative}", file=sys.stderr)
+        return None
+    dest = output.parent / relative
+    if not dest.exists():
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(asset, dest)
+    return asset
+
+
+def rewrite_inline(children, path, source, links, output):
+    i = 0
+    while i < len(children):
+        token = children[i]
+        i += 1
+        if token.type not in ("link_open", "image"):
+            continue
+        image = token.type == "image"
+        attr = "src" if image else "href"
+        url = urlsplit(token.attrGet(attr))
+        if url.scheme or url.netloc or not url.path or url.path.startswith("/"):
+            continue
+        target = posixpath.normpath(posixpath.join(
+            source.parent.as_posix(), unquote(url.path)))
+        if not image and target in links:
+            href = posixpath.relpath(links[target], source.parent.as_posix())
+            token.attrSet("href", url._replace(path=quote(href)).geturl())
+            continue
+
+        asset = copy_asset(path, url, output)
+        if not asset:
+            continue
+        relative = asset.relative_to(path.parent).as_posix()
+        href = url._replace(path=quote(relative)).geturl()
+        token.attrSet(attr, href)
+        ext = asset.suffix.lower()
+        if ext == ".pdf" and not image:
+            token.attrSet("download", asset.name)
+            token.attrSet("class", "download")
+            continue
+        if ext in IMAGES and image:
+            token.attrSet("loading", "lazy")
+            continue
+
+        # Replace a complete media link, including any formatted link text.
+        if image:
+            label = token.content
+        else:
+            end = next(j for j in range(i, len(children)) if children[j].type == "link_close")
+            label = "".join(t.content for t in children[i:end])
+            del children[i:end + 1]
+        label = escape(label or asset.name)
+        src = escape(href)
+        token.type = "html_inline"
+        token.nesting = 0
+        if ext in VIDEOS:
+            token.content = (f'<video controls playsinline preload="metadata" aria-label="{label}" '
+                             f'src="{src}"><a href="{src}">{label}</a></video>')
+        elif ext == ".pdf":
+            token.content = f'<a class="download" href="{src}" download="{escape(asset.name)}">{label}</a>'
+        else:
+            token.content = f'<img src="{src}" alt="{label}" loading="lazy">'
+
+
+def render_post(path, source, links, output):
     tokens = md.parse(path.read_text(encoding="utf-8-sig"))
     summary = ""
     for i, token in enumerate(tokens):
@@ -44,16 +122,7 @@ def render_post(path, source, links):
         if not summary and tokens[i - 1].type == "paragraph_open":
             summary = "".join(t.content for t in token.children
                               if t.type in ("text", "code_inline")).strip()
-        for child in token.children:
-            if child.type == "link_open":
-                url = urlsplit(child.attrGet("href"))
-                if url.scheme or url.netloc or not url.path or url.path.startswith("/"):
-                    continue
-                target = posixpath.normpath(posixpath.join(
-                    source.parent.as_posix(), unquote(url.path)))
-                if target in links:
-                    href = posixpath.relpath(links[target], source.parent.as_posix())
-                    child.attrSet("href", url._replace(path=quote(href)).geturl())
+        rewrite_inline(token.children, path, source, links, output)
     html = md.renderer.render(tokens, md.options, {})
     if not tokens or tokens[0].tag != "h1":
         html = f"<h1>{escape(path.stem)}</h1>" + html
@@ -81,7 +150,7 @@ def scan(posts):
         if not path.is_file() or path.suffix.lower() != ".md" or path.is_symlink():
             continue
         source = path.relative_to(posts)
-        if any(part.startswith(".") for part in source.parts):
+        if "assets" in source.parts[:-1] or any(part.startswith(".") for part in source.parts):
             continue
         node = tree
         for part in (*source.parts[:-1], source.stem):
@@ -148,9 +217,9 @@ def build(root=ROOT):
     summaries = {}
     for name, dest in links.items():
         source = Path(name)
-        body, summary, has_code = render_post(posts / source, source, links)
         base = "../" * len(source.parts)
         output = out / "posts" / dest
+        body, summary, has_code = render_post(posts / source, source, links, output)
         output.parent.mkdir(parents=True, exist_ok=True)
         write(output, escape(source.stem) + " · EasyBlog",
               layout(f"<article>{body}</article>", base, source), base)
