@@ -22,7 +22,7 @@ formatter = HtmlFormatter(nowrap=True, style="friendly")
 
 def colorize(code, language, attrs):
     try:
-        lexer = get_lexer_by_name(language)
+        lexer = get_lexer_by_name(language, stripnl=False, ensurenl=False)
     except ClassNotFound:
         return escape(code)
     return highlight(code, lexer, formatter)
@@ -134,6 +134,33 @@ def render_post(path, source, links, output):
 
 def icon(name):
     return f'<svg aria-hidden="true" class="icon"><use href="#{name}"/></svg>'
+
+
+LANGUAGE_LABELS = {
+    "": "纯文本", "text": "纯文本", "txt": "纯文本", "plaintext": "纯文本",
+    "java": "Java", "bash": "Bash", "cmd": "CMD", "xml": "XML", "vim": "Vim",
+    "yaml": "YAML", "properties": "Properties", "html": "HTML", "css": "CSS",
+    "js": "JavaScript", "javascript": "JavaScript", "ts": "TypeScript",
+    "python": "Python", "py": "Python", "sql": "SQL", "json": "JSON",
+    "c": "C", "cpp": "C++", "csharp": "C#", "sh": "Shell",
+}
+
+
+def render_code_block(renderer, tokens, idx, options, env):
+    token = tokens[idx]
+    language = token.info.split()[0] if token.info.strip() else ""
+    label = LANGUAGE_LABELS.get(language.lower(), language)
+    render = renderer.fence if token.type == "fence" else renderer.code_block
+    code = render(tokens, idx, options, env)
+    return f'''<div class="code-block">
+        <div class="code-toolbar"><span>{escape(label)}</span>
+        <button type="button" class="copy-code">{icon("copy")}
+        <span aria-live="polite">复制</span></button></div>
+        {code}</div>\n'''
+
+
+md.add_render_rule("fence", render_code_block)
+md.add_render_rule("code_block", render_code_block)
 
 
 @dataclass

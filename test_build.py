@@ -9,6 +9,17 @@ from urllib.parse import quote
 from build import build, md, ROOT
 
 
+class CodeBlockTest(unittest.TestCase):
+    def test_toolbars(self):
+        html = md.render("~~~java title\n\n  a < b\n~~~\n\n    plain\n\n`inline`")
+        self.assertEqual(html.count('class="copy-code"'), 2)
+        self.assertIn("<span>Java</span>", html)
+        self.assertIn("<span>纯文本</span>", html)
+        code = re.search(r"<pre><code[^>]*>(.*?)</code>", html, re.S)[1]
+        self.assertEqual(unescape(re.sub(r"<[^>]+>", "", code)), "\n  a < b\n")
+        self.assertNotIn("<img>", md.render("~~~<img>\nexample\n~~~"))
+
+
 class SiYuanTableTest(unittest.TestCase):
     def test_exported_cells(self):
         html = md.render('''|<p class="indent--2">参数</p>&#10;|作用|
@@ -30,7 +41,8 @@ class SiYuanTableTest(unittest.TestCase):
         example = '<p class="indent--2">参数</p>'
         self.assertIn("&lt;p class=", md.render(example))
         highlighted = md.render(f"~~~html\n{example}\n~~~")
-        self.assertEqual(unescape(re.sub(r"<[^>]+>", "", highlighted)).strip(), example)
+        block = highlighted.split("<pre>")[1].split("</pre>")[0]
+        self.assertEqual(unescape(re.sub(r"<[^>]+>", "", block)).strip(), example)
         self.assertIn("&lt;u&gt;", md.render("`<u>`"))
 
     def test_formatting(self):
