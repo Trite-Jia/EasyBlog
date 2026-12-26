@@ -1,5 +1,11 @@
 * {box-sizing:border-box}
 :root {--blue:#2364d7;--line:#e6ebf2;--muted:#64748b}
+#theme {margin-left:auto;margin-right:clamp(8px,2vw,20px);width:40px;height:40px;padding:0;border:0;background:transparent;color:#43526a;border-radius:50%;cursor:pointer}
+#theme:not([hidden]) {display:grid;place-items:center}
+#theme:hover {background:#edf4ff;color:var(--blue)}
+#theme:focus-visible {outline:2px solid var(--blue);outline-offset:2px}
+.moon,[data-theme="dark"] .sun {display:none}
+[data-theme="dark"] .moon {display:block}
 body {margin:0;color:#18283f;font:16px/1.8 "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;min-height:100vh;display:flex;flex-direction:column}
 a {color:var(--blue);text-decoration:none}
 a:hover {color:#1648a3}
@@ -79,6 +85,25 @@ pre code {background:none;padding:0}
 table {display:block;overflow:auto;border-collapse:collapse}
 th,td {padding:7px 20px;border:1px solid #dce4ee}
 th {background:#f5f8fc}
+[data-theme="dark"] {
+  color-scheme:dark;
+  --blue:#8abaff;
+  --muted:#a4b4cb;
+  --line:#2b394d;
+  --highlight:#1d3554;
+}
+[data-theme="dark"] body {background:#101722;color:#e6edf7}
+[data-theme="dark"] :is(.brand,a:hover) {color:#f1f6ff}
+[data-theme="dark"] :is(.github,#theme,nav a,article) {color:#ccd9eb}
+[data-theme="dark"] .banner {background-color:#203558;background-blend-mode:multiply}
+[data-theme="dark"] .banner p {color:#c4d6ed}
+[data-theme="dark"] :is(.tile,.branch:hover,.branch:focus-visible,nav a:hover,nav a[aria-current],#theme:hover) {background:var(--highlight);color:var(--blue)}
+[data-theme="dark"] :is(article .download,blockquote) {background:#182942;border-color:#43628c}
+[data-theme="dark"] article .download:hover {background:var(--highlight)}
+[data-theme="dark"] :is(th,td) {border-color:var(--line)}
+[data-theme="dark"] :is(th,code) {background:#202e41}
+[data-theme="dark"] pre {background:#0d1117}
+[data-theme="dark"] pre code {background:none;color:#e6edf3}
 @media(max-width:760px){
   header div {height:62px}
   main {margin-block:26px}

@@ -196,8 +196,10 @@ def build(root=ROOT):
         shutil.rmtree(out)
     (out / "posts").mkdir(parents=True)
     shutil.copytree(root / "assets", out / "assets")
+    dark = HtmlFormatter(nowrap=True, style="github-dark")
     (out / "assets" / "syntax.css").write_text(
-        formatter.get_style_defs("pre code"), encoding="utf-8")
+        formatter.get_style_defs("pre code") + "\n" +
+        dark.get_style_defs('[data-theme="dark"] pre code'), encoding="utf-8")
     template = (root / "page.html").read_text(encoding="utf-8")
 
     def write(path, title, content, prefix=""):
