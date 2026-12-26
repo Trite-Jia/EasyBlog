@@ -5,12 +5,11 @@ a {color:var(--blue);text-decoration:none}
 a:hover {color:#1648a3}
 header {border-bottom:1px solid var(--line)}
 header div,.brand,.github,.posts a,.back {display:flex;align-items:center}
-header div,main {width:min(1060px,90%);margin:auto}
-header div {height:74px;justify-content:space-between}
+header div {height:74px;justify-content:space-between;padding-inline:clamp(16px,5vw,24px)}
 .brand {color:#162640;font:bold 23px Arial;letter-spacing:-.8px;gap:10px}
 .github {font:500 15px "Segoe UI",sans-serif;color:#43526a;gap:8px}
 main {margin-block:48px 64px}
-.home {max-width:900px}
+.home {width:min(900px,90%);margin-inline:auto}
 .banner {background:#eff6ff url(hills.svg) right center/100% 100% no-repeat;border-radius:18px;height:clamp(170px,21vw,210px);display:flex;flex-direction:column;justify-content:center;padding:0 6%;margin-bottom:20px}
 h1 {line-height:1.4;font-size:clamp(28px,4vw,36px);margin:0;letter-spacing:.02em}
 .banner p {color:#526b8d;margin:9px 0 0;font-size:15px}
@@ -26,11 +25,32 @@ strong {font-weight:650}
 .posts a>.icon {color:#8495af;transition:transform .2s}
 .posts a:hover>.icon {color:var(--blue);transform:translateX(4px)}
 footer {text-align:center;font-size:13px;color:var(--muted);margin-top:auto;padding:22px}
-.reader {display:grid;grid-template-columns:245px minmax(0,1fr);gap:6%;align-items:start}
-aside {position:sticky;top:28px;max-height:90vh;overflow:auto;border-right:1px solid var(--line);padding-right:20px;font-size:15px}
-.back {gap:6px;font-size:14px}
+.reader {padding-inline:min(5%,32px);margin-top:26px}
+aside {border-bottom:1px solid var(--line);margin-bottom:24px;padding-bottom:12px;font-size:15px}
+.back {float:right;gap:6px;font-size:14px;min-height:36px}
 .back .icon {transform:rotate(180deg);width:17px}
-summary {cursor:pointer;font-weight:bold;margin:24px 0 10px}
+summary {display:flex;align-items:center;gap:10px;width:fit-content;cursor:pointer;font-weight:bold;min-height:36px}
+summary::-webkit-details-marker {display:none}
+summary::before {content:"";width:16px;height:2px;background:currentColor;box-shadow:0 -5px,0 5px}
+summary::after {content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg) translateY(-2px)}
+details[open] summary::after {transform:rotate(225deg) translateY(-2px)}
+summary:hover {color:var(--blue)}
+nav {clear:both;padding-top:6px}
+@media (min-width:1280px) {
+  .reader:has(details[open]) {
+    display:grid;
+    grid-template-columns:256px minmax(0,1fr) 256px;
+    align-items:start;
+    padding:0;
+    margin-top:48px;
+  }
+  aside:has(details[open]) {
+    position:sticky;top:24px;max-height:calc(100vh - 48px);overflow:auto;
+    margin:0 24px 0 0;padding:0 16px 0 24px;
+    border:0;border-right:1px solid var(--line);
+  }
+  aside:has(details[open]) .back {float:none;width:fit-content;margin-bottom:14px}
+}
 nav a {display:block;padding:9px 14px;border-radius:8px;margin:4px 0;color:#475569;overflow-wrap:anywhere}
 nav a:hover,nav a[aria-current] {color:var(--blue);background:#edf4ff}
 nav a[aria-current] {font-weight:600;box-shadow:inset 3px 0 var(--blue)}
@@ -49,10 +69,6 @@ th {background:#f5f8fc}
   header div {height:62px}
   main {margin-block:26px}
   .banner {height:clamp(130px,28vw,170px);background-size:120% 100%;background-position:65% center}
-  .reader {display:block}
-  aside {position:static;border:0;border-bottom:1px solid var(--line);margin-bottom:24px;padding:0;max-height:none}
-  .back {float:right;margin-top:1px}
-  summary {margin-top:0}
   .posts a {gap:12px;padding:20px 0}
   .tile {width:42px;height:42px;border-radius:10px}
   .tile .icon {width:22px;height:22px}

@@ -91,9 +91,16 @@ def build(root=ROOT):
         write(out / "posts" / (p.stem + ".html"), title + " · EasyBlog",
               f'''<main class="reader"><aside>
               <a class="back" href="../">{icon("arrow")}返回首页</a>
-              <details open><summary>文章目录</summary><nav>{nav}</nav></details>
-              <script>if(matchMedia("(max-width: 760px)").matches)
-                document.querySelector("details").open=false</script>
+              <details open>
+                <summary>文章目录</summary>
+                <nav aria-label="文章目录">{nav}</nav>
+              </details>
+              <script>
+                const directory = document.querySelector(".reader details");
+                const wideScreen = matchMedia("(min-width: 1280px)");
+                directory.open = wideScreen.matches;
+                wideScreen.addEventListener("change", event => directory.open = event.matches);
+              </script>
               </aside><article>{body}</article></main>''', "../")
     listing = '<ul class="posts">' + "".join(rows) + '</ul>' if rows else '<p>暂无文章</p>'
     write(out / "index.html", "EasyBlog", f'''<main class="home">
