@@ -1,10 +1,59 @@
+from html import unescape
 from pathlib import Path
+import re
 import shutil
 import tempfile
 import unittest
 from urllib.parse import quote
 
-from build import build, ROOT
+from build import build, md, ROOT
+
+
+class SiYuanTableTest(unittest.TestCase):
+    def test_exported_cells(self):
+        html = md.render('''|<p class="indent--2">参数</p>&#10;|作用|
+|---|---|
+|<p class="indent--2"><span data-type="code">-Wall</span></p>&#10;|<p class="indent--2">开启常见警告</p>&#10;|
+|<p class="indent--2"><span data-type="code">$&lt;</span></p>&#10;|`<remote>`|
+|<p class="indent--2"><span data-type="code">a`b</span></p>&#10;|<p class="indent--2"><script>alert(1)</script></p>&#10;|
+''')
+        self.assertIn("<th>参数</th>", html)
+        self.assertIn("<td><code>-Wall</code></td>", html)
+        self.assertIn("<td>开启常见警告</td>", html)
+        self.assertIn("<code>$&lt;</code>", html)
+        self.assertIn("<code>&lt;remote&gt;</code>", html)
+        self.assertIn("<code>a`b</code>", html)
+        self.assertNotIn("<script>", html)
+        self.assertNotIn("indent--2", html)
+
+    def test_literal_example(self):
+        example = '<p class="indent--2">参数</p>'
+        self.assertIn("&lt;p class=", md.render(example))
+        highlighted = md.render(f"~~~html\n{example}\n~~~")
+        self.assertEqual(unescape(re.sub(r"<[^>]+>", "", highlighted)).strip(), example)
+        self.assertIn("&lt;u&gt;", md.render("`<u>`"))
+
+    def test_formatting(self):
+        html = md.render('***<u>标题</u>*** <br /> ==重点== <span data-type="mark">高亮</span>')
+        for tag in ("<u>标题</u>", "<br", "<mark>重点</mark>", "<mark>高亮</mark>"):
+            self.assertIn(tag, html)
+        self.assertIn("<s>删除</s>", md.render("~~删除~~"))
+        self.assertIn("<blockquote>", md.render("> 引述块"))
+        self.assertIn("甲<br", md.render(
+            '|内容|\n|---|\n|<p class="indent--2">甲</p>&#10;<p class="indent--2">乙</p>&#10;|'))
+
+    def test_html_filter(self):
+        html = md.render('<u onclick="bad()">文字</u> <br onload="bad()"> '
+                         '<span data-type="code">&lt;script&gt;</span> '
+                         '<span data-type="mark"><img src=x onerror=bad()></span>')
+        self.assertNotRegex(html, r"<(?:u |br |script|img|span)")
+        self.assertIn("<code>&lt;script&gt;</code>", html)
+
+    def test_footnotes(self):
+        html = md.render("说明[^note]\n\n[^note]: 引用内容")
+        self.assertIn('href="#fn1"', html)
+        self.assertIn('href="#fnref1"', html)
+        self.assertIn("引用内容", html)
 
 
 class DirectoryTest(unittest.TestCase):

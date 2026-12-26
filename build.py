@@ -14,6 +14,8 @@ from pygments.formatters import HtmlFormatter
 from pygments.lexers import get_lexer_by_name
 from pygments.util import ClassNotFound
 
+from siyuan import siyuan_plugin
+
 ROOT = Path(__file__).resolve().parent
 formatter = HtmlFormatter(nowrap=True, style="friendly")
 
@@ -28,7 +30,7 @@ def colorize(code, language, attrs):
 
 md = MarkdownIt("commonmark", {"html": False, "highlight": colorize}).enable(
     ["table", "strikethrough"]
-)
+).use(siyuan_plugin)
 
 
 def natural_key(path):
@@ -114,7 +116,8 @@ def rewrite_inline(children, path, source, links, output):
 
 
 def render_post(path, source, links, output):
-    tokens = md.parse(path.read_text(encoding="utf-8-sig"))
+    env = {}
+    tokens = md.parse(path.read_text(encoding="utf-8-sig"), env)
     summary = ""
     for i, token in enumerate(tokens):
         if token.type != "inline":
@@ -123,7 +126,7 @@ def render_post(path, source, links, output):
             summary = "".join(t.content for t in token.children
                               if t.type in ("text", "code_inline")).strip()
         rewrite_inline(token.children, path, source, links, output)
-    html = md.renderer.render(tokens, md.options, {})
+    html = md.renderer.render(tokens, md.options, env)
     if not tokens or tokens[0].tag != "h1":
         html = f"<h1>{escape(path.stem)}</h1>" + html
     return html, escape(summary[:100]), any(t.type == "fence" for t in tokens)

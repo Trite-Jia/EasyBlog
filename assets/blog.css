@@ -85,6 +85,12 @@ pre code {background:none;padding:0}
 table {display:block;overflow:auto;border-collapse:collapse}
 th,td {padding:7px 20px;border:1px solid #dce4ee}
 th {background:#f5f8fc}
+tbody tr:nth-child(even) {background:#f6f8fb}
+[data-theme="dark"] tbody tr:nth-child(even) {background:#192331}
+article mark {background:#ffed9f;color:#453400;border-radius:3px}
+[data-theme="dark"] article mark {background:#69501e;color:#fff2b9}
+article .footnotes {color:var(--muted);font-size:.92em}
+article .footnotes-sep {border:0;border-top:1px solid var(--line);margin-top:2em}
 [data-theme="dark"] {
   color-scheme:dark;
   --blue:#8abaff;
