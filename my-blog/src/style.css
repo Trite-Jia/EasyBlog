@@ -685,7 +685,14 @@ dialog::backdrop {
   }
   .feature h3 {
     font-size: 19px;
-    width: 69%;
+    width: 62%;
+  }
+  .feature h3 .phrase {
+    max-width: 100%;
+    white-space: normal;
+  }
+  .feature .diagram {
+    width: 42%;
   }
   .section-title {
     font-size: 19px;
