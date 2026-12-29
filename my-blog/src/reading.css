@@ -11,6 +11,48 @@
   position: relative;
   padding-top: 54px;
 }
+.reading-tree {
+  position: fixed;
+  top: 140px;
+  left: 20px;
+  width: min(256px, 50vw - 430px);
+  font-size: 14px;
+  color: var(--muted);
+}
+.reading-tree > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 650;
+  padding: 6px 0;
+  color: var(--text);
+}
+.reading-tree > summary::-webkit-details-marker {
+  display: none;
+}
+.reading-tree > summary small {
+  font: 12px var(--mono);
+  margin-left: auto;
+}
+.reading-tree > summary::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  margin: 0 5px;
+  border-right: 1.5px solid;
+  border-bottom: 1.5px solid;
+  transform: rotate(45deg);
+}
+.reading-tree[open] > summary::after {
+  transform: rotate(225deg);
+}
+.tree-scroll {
+  max-height: calc(100dvh - 222px);
+  overflow: auto;
+  scrollbar-width: thin;
+  padding-right: 5px;
+  margin-top: 10px;
+}
 .reader h1 {
   font-size: clamp(30px, 3.1vw, 44px);
   letter-spacing: -0.035em;
@@ -251,6 +293,17 @@ aside a[aria-current] {
   margin-bottom: 15px;
 }
 @media (max-width: 1220px) {
+  .reading-tree {
+    position: static;
+    width: 100%;
+    margin-bottom: 22px;
+    padding: 8px 14px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+  }
+  .tree-scroll {
+    max-height: 52dvh;
+  }
   .reader aside {
     display: none;
   }

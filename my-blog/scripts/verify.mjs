@@ -20,7 +20,22 @@ for (const file of fs
   .readdirSync("dist", { recursive: true })
   .filter((f) => f.endsWith(".html"))) {
   const html = read(file);
-  if (html.includes("data-pagefind-body")) count++;
+  if (html.includes("data-pagefind-body")) {
+    count++;
+    const tree = html.split('class="reading-tree"')[1]?.split("<article")[0];
+    assert.ok(tree, file + " missing reading tree");
+    const entries = [...tree.matchAll(/<a href="([^"]+)"([^>]*)>/g)];
+    const current = entries.filter((entry) => entry[2].includes('aria-current="page"'));
+    assert.equal(current.length, 1, file + " missing selection");
+    assert.equal(decodeURIComponent(current[0][1]), base + file.replaceAll("\\", "/").slice(0, -10));
+    const i = entries.indexOf(current[0]);
+    const adjacent = html.split('class="adjacent"')[1].split("</div>")[0];
+    assert.deepEqual(
+      [...adjacent.matchAll(/href="([^"]+)"/g)].map((m) => m[1]),
+      [entries[i - 1]?.[1], entries[i + 1]?.[1]].filter(Boolean),
+      file + " reading order mismatch",
+    );
+  }
   for (const [, link] of html.matchAll(/\s(?:href|src)="(\/[^"]*)"/g)) {
     if (link.startsWith("//")) continue;
     const raw = decodeURIComponent(link.split(/[?#]/)[0]).replaceAll(

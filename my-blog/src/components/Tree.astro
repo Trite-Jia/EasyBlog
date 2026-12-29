@@ -1,55 +1,43 @@
 ---
-import { posts } from "../lib/posts";
-import fs from "node:fs";
+import { notes, type Branch } from "../lib/tree";
 import { ChevronRight } from "@lucide/astro";
-const orderFile = "../note-order.txt";
-const order = fs.existsSync(orderFile)
-  ? fs
-      .readFileSync(orderFile, "utf8")
-      .split(/\r?\n/)
-      .map((x) => x.trim().replace(/\.md$/i, ""))
-  : [];
-type Node = { name: string; key: string; href?: string; children: Node[] };
-function rank(x: Node) {
-  const i = order.indexOf(x.key);
-  return i < 0 ? Infinity : i;
+interface Props {
+  nodes?: Branch[];
+  current?: string;
 }
-const { nodes } = Astro.props as { nodes?: Node[] };
-const tree: Node[] = nodes || [];
-if (!nodes)
-  for (const post of posts.filter((p) => p.id.startsWith("notes/"))) {
-    const parts = post.id.slice(6).split("/");
-    let level = tree;
-    for (const [i, name] of parts.entries()) {
-      let node = level.find((x) => x.name === name);
-      if (!node) {
-        node = { name, key: parts.slice(0, i + 1).join("/"), children: [] };
-        level.push(node);
-      }
-      if (i === parts.length - 1) node.href = post.href;
-      level = node.children;
-    }
-  }
-tree.sort(
-  (a, b) =>
-    rank(a) - rank(b) ||
-    a.name.localeCompare(b.name, "zh-CN", { numeric: true }),
-);
+const { nodes = notes.roots, current } = Astro.props;
 ---
 
 <ul>
-  {tree.map((item) => (
+  {nodes.map((item) => (
     <li>
-      {item.children.length > 0 ? (
-        <details data-node={item.key}>
+      {item.children.length ? (
+        <details
+          data-node={item.key}
+          open={current === item.key || current?.startsWith(item.key + "/")}
+        >
           <summary>
             <ChevronRight size={15} />
-            {item.href ? <a href={item.href}>{item.name}</a> : item.name}
+            {item.post ? (
+              <a
+                href={item.post.href}
+                aria-current={current === item.key ? "page" : undefined}
+              >
+                {item.post.title}
+              </a>
+            ) : (
+              item.name
+            )}
           </summary>
-          <Astro.self nodes={item.children} />
+          <Astro.self nodes={item.children} current={current} />
         </details>
       ) : (
-        <a href={item.href}>{item.name}</a>
+        <a
+          href={item.post?.href}
+          aria-current={current === item.key ? "page" : undefined}
+        >
+          {item.post?.title}
+        </a>
       )}
     </li>
   ))}
@@ -58,30 +46,52 @@ tree.sort(
   document.querySelectorAll<HTMLDetailsElement>("[data-node]").forEach((el) => {
     const key = "tree:" + el.dataset.node;
     try {
-      el.open = localStorage.getItem(key) === "yes";
+      if (localStorage.getItem(key) === "yes") el.open = true;
     } catch {}
-    el.ontoggle = () => {
+    // 只记录用户操作，自动展开当前路径不改变其他文章的默认状态。
+    el.querySelector("summary")!.addEventListener("click", (event) => {
+      if ((event.target as Element).closest("a")) return;
       try {
-        localStorage.setItem(key, el.open ? "yes" : "no");
+        localStorage.setItem(key, el.open ? "no" : "yes");
       } catch {}
-    };
+    });
   });
 </script>
 <style>
-  ul {
-    padding-left: 16px;
+  ul ul {
+    padding-left: 10px;
     border-left: 1px solid var(--line);
-    margin-left: 7px;
+    margin-left: 9px;
   }
   summary,
   li > a {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 6px 0;
+    gap: 6px;
+    min-height: 35px;
+    overflow-wrap: anywhere;
+  }
+  a {
+    display: block;
+    flex: 1;
+    padding: 6px 5px;
+    border-radius: 5px;
   }
   li > a {
-    padding-left: 23px;
+    padding-left: 26px;
+  }
+  a:hover,
+  a[aria-current] {
+    color: var(--accent);
+    background: var(--wash);
+  }
+  a[aria-current] {
+    font-weight: 700;
+  }
+  summary :global(svg) {
+    flex: none;
+    width: 20px;
+    transition: transform 0.18s;
   }
   details[open] > summary :global(svg) {
     transform: rotate(90deg);

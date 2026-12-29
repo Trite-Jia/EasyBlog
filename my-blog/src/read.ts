@@ -1,5 +1,26 @@
 const progress = document.querySelector<HTMLElement>("#progress")!;
 const article = document.querySelector("article")!;
+const tree = document.querySelector<HTMLDetailsElement>(".reading-tree")!;
+const wide = matchMedia("(min-width: 1221px)");
+function locateCurrent() {
+  if (!tree.open) return;
+  const panel = tree.querySelector<HTMLElement>(".tree-scroll")!;
+  const current = panel.querySelector<HTMLElement>('[aria-current="page"]');
+  if (current) {
+    const item = current.getBoundingClientRect();
+    const bounds = panel.getBoundingClientRect();
+    if (item.top < bounds.top || item.bottom > bounds.bottom) {
+      panel.scrollTop += item.top - bounds.top - panel.clientHeight / 2;
+    }
+  }
+}
+function layoutTree() {
+  tree.open = wide.matches;
+  requestAnimationFrame(locateCurrent);
+}
+tree.addEventListener("toggle", locateCurrent);
+wide.addEventListener("change", layoutTree);
+layoutTree();
 const links = [...document.querySelectorAll<HTMLAnchorElement>("aside a")];
 const sections = links.map((a) =>
   document.getElementById(decodeURIComponent(a.hash.slice(1))),
