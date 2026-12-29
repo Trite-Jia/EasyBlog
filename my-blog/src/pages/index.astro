@@ -1,0 +1,90 @@
+---
+import Layout from "../components/Layout.astro";
+import Diagram from "../components/Diagram.astro";
+import Rows from "../components/Rows.astro";
+import { profile, url } from "../config";
+import { featured, posts } from "../lib/posts";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Clock3,
+  Rss,
+  Layers,
+  Box,
+  Bookmark,
+  TextAlignStart,
+} from "@lucide/astro";
+---
+
+<Layout>
+  <div class="wrap">
+    <section class="intro" style={`--night:url("${url("night.svg")}")`}>
+      <img
+        src={url("range.svg")}
+        alt=""
+        width="800"
+        height="300"
+        fetchpriority="high"
+      />
+      <div>
+        <div class="eyebrow">DEVELOPER JOURNAL</div>
+        <h1>
+          {profile.name}
+          <span>.</span>
+        </h1>
+        <p>{profile.bio}</p>
+        <div class="intro-links flex items-center gap-6">
+          <a href={url("articles/")}>
+            浏览文章 <ArrowRight size={16} />
+          </a>
+          <a href={url("rss.xml")}>
+            <Rss size={15} />
+            订阅 RSS
+          </a>
+        </div>
+      </div>
+    </section>
+    {featured.length > 0 && (
+      <section>
+        <h2 class="section-title">
+          <Bookmark />
+          精选文章
+        </h2>
+        <div class="featured">
+          {featured.map((p, i) => (
+            <a href={p.href} class:list={["feature", { slate: i % 2 }]}>
+              <Diagram docker={i % 2} />
+              <div class="feature-tag">
+                {i % 2 ? <Box size={16} /> : <Layers size={16} />}
+                {p.category}
+              </div>
+              <h3>
+                {p.title.split(/(?=与)/).map((part) => (
+                  <span class:list={{ phrase: part.length < 13 }}>{part}</span>
+                ))}
+              </h3>
+              <div class="meta">
+                {p.date}
+                <i /> <Clock3 size={13} />
+                {p.minutes} 分钟
+              </div>
+              <ArrowUpRight size={17} class="go" />
+            </a>
+          ))}
+        </div>
+      </section>
+    )}
+    <section class="recent">
+      <div class="flex justify-between items-center">
+        <h2 class="section-title">
+          <TextAlignStart />
+          最新文章
+        </h2>
+        <a class="all" href={url("articles/")}>
+          全部文章 <ArrowRight size={15} />
+        </a>
+      </div>
+      <Rows items={posts.slice(0, 8)} />
+    </section>
+  </div>
+</Layout>

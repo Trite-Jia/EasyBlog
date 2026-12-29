@@ -1,0 +1,131 @@
+---
+import Layout from "../../components/Layout.astro";
+import { posts } from "../../lib/posts";
+import { render } from "../../lib/render";
+import { url, profile } from "../../config";
+import { ArrowLeft, Clock3, CalendarDays, List } from "@lucide/astro";
+import "katex/dist/katex.min.css";
+import "../../reading.css";
+export function getStaticPaths() {
+  return posts.map((p, index) => ({ params: { id: p.id }, props: { index } }));
+}
+const { index } = Astro.props;
+const p = posts[index];
+const component: any = await p.component?.();
+const Content = component?.Content;
+const { html, heads } = Content
+  ? { html: "", heads: await component.getHeadings() }
+  : await render(p);
+const related = posts
+  .filter(
+    (x) =>
+      x !== p &&
+      (x.category === p.category || x.tags.some((t) => p.tags.includes(t))),
+  )
+  .slice(0, 3);
+const links = related.length
+  ? related
+  : posts.filter((x) => x !== p).slice(0, 2);
+const toc = (heads as { text: string; depth: number; slug: string }[]).filter(
+  (h) => h.depth <= 3,
+);
+const g = profile.giscus;
+---
+
+<Layout title={p.title} article description={p.summary}>
+  <div class="reader wrap">
+    <article data-pagefind-body>
+      <a class="back" href={url("articles/")} data-pagefind-ignore>
+        <ArrowLeft size={15} />
+        全部文章
+      </a>
+      <h1 data-pagefind-meta="title">{p.title}</h1>
+      <div class="meta" data-pagefind-ignore>
+        <a href={url("articles/?category=" + encodeURIComponent(p.category))}>
+          {p.category}
+        </a>
+        <i />
+        <CalendarDays size={15} />
+        {p.date}
+        <i />
+        <Clock3 size={15} />
+        {p.minutes} 分钟
+      </div>
+      {toc.length > 0 && (
+        <details class="mobiletoc" data-pagefind-ignore>
+          <summary>文章目录</summary>
+          {toc.map((h) => (
+            <a href={"#" + h.slug}>{h.text}</a>
+          ))}
+        </details>
+      )}
+      <div class="prose">
+        {Content ? <Content /> : <Fragment set:html={html} />}
+      </div>
+      <div class="flex flex-wrap gap-4 tags" data-pagefind-ignore>
+        {p.tags.map((t) => (
+          <a href={url("articles/?tag=" + encodeURIComponent(t))}>#{t}</a>
+        ))}
+      </div>
+    </article>
+    {toc.length > 0 && (
+      <aside>
+        <b class="flex items-center gap-2">
+          <List size={17} />
+          文章目录
+        </b>
+        {toc.map((h) => (
+          <a
+            style={
+              "padding-left:" +
+              (12 + 12 * (h.depth - Math.min(...toc.map((t) => t.depth)))) +
+              "px"
+            }
+            href={"#" + h.slug}
+          >
+            {h.text}
+          </a>
+        ))}
+      </aside>
+    )}
+    <div class="adjacent">
+      {[posts[index + 1], posts[index - 1]].map((x, i) =>
+        x ? (
+          <a href={x.href}>
+            <small>{i ? "下一篇 →" : "← 上一篇"}</small>
+            {x.title}
+          </a>
+        ) : (
+          <span />
+        ),
+      )}
+    </div>
+    <section class="related">
+      <h2>{related.length ? "相关文章" : "继续阅读"}</h2>
+      {links.map((x) => (
+        <a href={x.href}>{x.title}</a>
+      ))}
+    </section>
+    {g.repoId && g.categoryId && (
+      <div id="comments" data-options={JSON.stringify(g)}></div>
+    )}
+  </div>
+  <template id="copy">
+    <svg
+      width="15"
+      height="15"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.7"
+    >
+      <rect x="8" y="8" width="13" height="13" rx="2" />
+      <path d="M16 5V4a1 1 0 00-1-1H4a1 1 0 00-1 1v11a1 1 0 001 1h1" />
+    </svg>
+    复制
+  </template>
+  <dialog id="zoom" aria-label="放大图片">
+    <img alt="" />
+  </dialog>
+  <script src="../../read.ts"></script>
+</Layout>

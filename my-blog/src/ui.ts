@@ -1,0 +1,118 @@
+const root = document.documentElement;
+const base = root.dataset.base!;
+const theme = document.querySelector<HTMLButtonElement>("#theme")!;
+const modes = ["system", "light", "dark"];
+function switchMode(change = false) {
+  const i =
+    (Math.max(0, modes.indexOf(root.dataset.theme!)) + Number(change)) % 3;
+  root.dataset.theme = modes[i];
+  theme.ariaLabel = theme.title =
+    "当前主题：" + ["跟随系统", "浅色", "深色"][i] + "，点击切换";
+  if (change) {
+    try {
+      localStorage.setItem("journal-theme", modes[i]);
+    } catch {}
+    window.dispatchEvent(new Event("retheme"));
+  }
+}
+switchMode();
+theme.onclick = () => switchMode(true);
+const menu = document.querySelector<HTMLButtonElement>("#menu")!;
+menu.onclick = () => {
+  menu.ariaExpanded = String(
+    document.querySelector("#nav")!.classList.toggle("open"),
+  );
+};
+const bar = document.querySelector("#bar")!,
+  topBtn = document.querySelector<HTMLButtonElement>("#topBtn")!;
+function scroll() {
+  bar.classList.toggle("raised", scrollY > 8);
+  topBtn.hidden = scrollY < 500;
+}
+scroll();
+window.addEventListener("scroll", scroll, { passive: true });
+topBtn.onclick = () => window.scrollTo({ top: 0 });
+const dialog = document.querySelector<HTMLDialogElement>("#palette")!;
+const input = dialog.querySelector("input")!;
+const results = document.querySelector("#results")!;
+let seq = 0,
+  engine: any,
+  docs: any[];
+async function search() {
+  const q = input.value.trim(),
+    id = ++seq;
+  if (!q) {
+    results.textContent = "搜索文章标题、正文和代码";
+    return;
+  }
+  results.textContent = "正在查找…";
+  try {
+    let hits: { url: string; meta: { title: string }; excerpt: string }[];
+    if (import.meta.env.DEV) {
+      docs ??= await fetch(base + "search.json").then((r) => r.json());
+      hits = docs
+        .filter((p) =>
+          (p.title + p.body).toLowerCase().includes(q.toLowerCase()),
+        )
+        .map((p) => ({ url: p.href, meta: p, excerpt: p.summary }));
+    } else {
+      const src = base + "pagefind/pagefind.js";
+      engine ??= await import(/* @vite-ignore */ src);
+      const response = await engine.search(q);
+      hits = await Promise.all(
+        response.results
+          .slice(0, 40)
+          .map((r: { data: () => Promise<any> }) => r.data()),
+      );
+    }
+    if (id !== seq) return;
+    results.textContent = hits.length ? "" : "没有匹配的文章";
+    for (const h of hits) {
+      const a = document.createElement("a"),
+        b = document.createElement("b"),
+        s = document.createElement("small");
+      a.href = h.url;
+      b.textContent = h.meta.title;
+      s.textContent = h.excerpt.replace(/<\/?mark>/g, "");
+      a.append(b, s);
+      results.append(a);
+    }
+  } catch {
+    if (id === seq) results.textContent = "索引加载失败，请刷新重试";
+  }
+}
+function openSearch() {
+  dialog.showModal();
+  input.select();
+  search();
+}
+document
+  .querySelectorAll<HTMLElement>("[data-search]")
+  .forEach((b) => (b.onclick = openSearch));
+let timer: number;
+input.oninput = () => {
+  clearTimeout(timer);
+  timer = window.setTimeout(search, 140);
+};
+dialog.onclick = (e) => {
+  if (e.target === dialog) dialog.close();
+};
+document.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+    e.preventDefault();
+    openSearch();
+  }
+  if (e.key === "Escape" && menu.ariaExpanded === "true") menu.click();
+  if (!dialog.open) return;
+  const links = [...results.querySelectorAll("a")];
+  if (e.key === "Enter" && document.activeElement === input) {
+    e.preventDefault();
+    links[0]?.click();
+  }
+  if (["ArrowDown", "ArrowUp"].includes(e.key)) {
+    e.preventDefault();
+    const i = links.indexOf(document.activeElement as HTMLAnchorElement);
+    (links[i + (e.key === "ArrowDown" ? 1 : -1)] || input).focus();
+  }
+});
+export {};

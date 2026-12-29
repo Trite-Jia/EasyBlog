@@ -1,0 +1,92 @@
+---
+import Layout from "../../components/Layout.astro";
+import Rows from "../../components/Rows.astro";
+import Tree from "../../components/Tree.astro";
+import { posts } from "../../lib/posts";
+import { Search, ChevronLeft, ChevronRight } from "@lucide/astro";
+const cats = [...new Set(posts.map((p) => p.category))];
+const tags = [...new Set(posts.flatMap((p) => p.tags))];
+---
+
+<Layout title="文章">
+  <div class="wrap narrow">
+    <div class="eyebrow">ARTICLES</div>
+    <h1>文章</h1>
+    <div class="filters flex gap-3 items-center flex-wrap">
+      <select aria-label="按分类筛选" id="category">
+        <option value="">全部分类</option>
+        {cats.map((c) => (
+          <option>{c}</option>
+        ))}
+      </select>
+      <select aria-label="按标签筛选" id="tags">
+        <option value="">全部标签</option>
+        {tags.map((c) => (
+          <option>{c}</option>
+        ))}
+      </select>
+      <button data-search>
+        <Search size={16} />
+        全文搜索
+      </button>
+      <span id="total" aria-live="polite"></span>
+    </div>
+    {posts.some((p) => p.id.startsWith("notes/")) && (
+      <details class="mt-5 text-sm">
+        <summary class="mb-3 text-[var(--accent)]">思源笔记目录</summary>
+        <Tree />
+      </details>
+    )}
+    <Rows items={posts} full />
+    <div class="pagination flex items-center justify-center gap-5">
+      <button id="prev" aria-label="上一页">
+        <ChevronLeft />
+      </button>
+      <span></span>
+      <button id="next" aria-label="下一页">
+        <ChevronRight />
+      </button>
+    </div>
+  </div>
+</Layout>
+<script>
+  const cat = document.querySelector<HTMLSelectElement>("#category")!,
+    tags = document.querySelector<HTMLSelectElement>("#tags")!;
+  const rows = [...document.querySelectorAll<HTMLElement>(".rows a")];
+  const prev = document.querySelector<HTMLButtonElement>("#prev")!,
+    next = document.querySelector<HTMLButtonElement>("#next")!;
+  const query = new URLSearchParams(location.search);
+  cat.value = query.get("category") || "";
+  tags.value = query.get("tag") || "";
+  function page(n: number) {
+    const matches = rows.filter(
+      (r) =>
+        (!cat.value || r.dataset.cat === cat.value) &&
+        (!tags.value || JSON.parse(r.dataset.tags!).includes(tags.value)),
+    );
+    const max = Math.ceil(matches.length / 8) || 1;
+    n = Math.min(max, Math.max(1, Math.floor(n) || 1));
+    rows.forEach((r) => (r.hidden = true));
+    matches.slice(8 * n - 8, n * 8).forEach((r) => (r.hidden = false));
+    document.querySelector("#total")!.textContent =
+      "共 " + matches.length + " 篇";
+    document.querySelector(".pagination span")!.textContent = n + " / " + max;
+    prev.disabled = n === 1;
+    next.disabled = n === max;
+    prev.onclick = () => {
+      page(n - 1);
+      window.scrollTo(0, 0);
+    };
+    next.onclick = () => {
+      page(n + 1);
+      window.scrollTo(0, 0);
+    };
+    const q = new URLSearchParams();
+    if (cat.value) q.set("category", cat.value);
+    if (tags.value) q.set("tag", tags.value);
+    if (n > 1) q.set("page", String(n));
+    history.replaceState(null, "", location.pathname + (q.size ? "?" + q : ""));
+  }
+  cat.onchange = tags.onchange = () => page(1);
+  page(Number(query.get("page")));
+</script>

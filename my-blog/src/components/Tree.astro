@@ -1,0 +1,92 @@
+---
+import { posts } from "../lib/posts";
+import fs from "node:fs";
+import { ChevronRight } from "@lucide/astro";
+const orderFile = "../note-order.txt";
+const order = fs.existsSync(orderFile)
+  ? fs
+      .readFileSync(orderFile, "utf8")
+      .split(/\r?\n/)
+      .map((x) => x.trim().replace(/\.md$/i, ""))
+  : [];
+type Node = { name: string; key: string; href?: string; children: Node[] };
+function rank(x: Node) {
+  const i = order.indexOf(x.key);
+  return i < 0 ? Infinity : i;
+}
+const { nodes } = Astro.props as { nodes?: Node[] };
+const tree: Node[] = nodes || [];
+if (!nodes)
+  for (const post of posts.filter((p) => p.id.startsWith("notes/"))) {
+    const parts = post.id.slice(6).split("/");
+    let level = tree;
+    for (const [i, name] of parts.entries()) {
+      let node = level.find((x) => x.name === name);
+      if (!node) {
+        node = { name, key: parts.slice(0, i + 1).join("/"), children: [] };
+        level.push(node);
+      }
+      if (i === parts.length - 1) node.href = post.href;
+      level = node.children;
+    }
+  }
+tree.sort(
+  (a, b) =>
+    rank(a) - rank(b) ||
+    a.name.localeCompare(b.name, "zh-CN", { numeric: true }),
+);
+---
+
+<ul>
+  {tree.map((item) => (
+    <li>
+      {item.children.length > 0 ? (
+        <details data-node={item.key}>
+          <summary>
+            <ChevronRight size={15} />
+            {item.href ? <a href={item.href}>{item.name}</a> : item.name}
+          </summary>
+          <Astro.self nodes={item.children} />
+        </details>
+      ) : (
+        <a href={item.href}>{item.name}</a>
+      )}
+    </li>
+  ))}
+</ul>
+<script>
+  document.querySelectorAll<HTMLDetailsElement>("[data-node]").forEach((el) => {
+    const key = "tree:" + el.dataset.node;
+    try {
+      el.open = localStorage.getItem(key) === "yes";
+    } catch {}
+    el.ontoggle = () => {
+      try {
+        localStorage.setItem(key, el.open ? "yes" : "no");
+      } catch {}
+    };
+  });
+</script>
+<style>
+  ul {
+    padding-left: 16px;
+    border-left: 1px solid var(--line);
+    margin-left: 7px;
+  }
+  summary,
+  li > a {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 0;
+  }
+  li > a {
+    padding-left: 23px;
+  }
+  details[open] > summary :global(svg) {
+    transform: rotate(90deg);
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+</style>

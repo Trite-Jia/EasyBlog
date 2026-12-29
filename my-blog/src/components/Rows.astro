@@ -1,0 +1,33 @@
+---
+import { ArrowUpRight, Clock3 } from "@lucide/astro";
+import type { Post } from "../lib/posts";
+const { items, full = false } = Astro.props as {
+  items: Post[];
+  full?: boolean;
+};
+---
+
+<div class:list={["rows", { full }]}>
+  {items.map((p) => (
+    <a href={p.href} data-cat={p.category} data-tags={JSON.stringify(p.tags)}>
+      <time>{p.date}</time>
+      <div>
+        <h3>{p.title}</h3>
+        {full && (
+          <>
+            <p>{p.summary}</p>
+            <small class="flex flex-wrap items-center gap-3">
+              <Clock3 size={14} />
+              {p.minutes} 分钟
+              {p.tags.map((t) => (
+                <span>#{t}</span>
+              ))}
+            </small>
+          </>
+        )}
+      </div>
+      <span class="cat">{p.category}</span>
+      <ArrowUpRight size={17} />
+    </a>
+  ))}
+</div>

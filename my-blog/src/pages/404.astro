@@ -1,0 +1,13 @@
+---
+import Layout from "../components/Layout.astro";
+import { url } from "../config";
+---
+
+<Layout title="路径未找到">
+  <div class="wrap lost">
+    <img src={url("range.svg")} width="800" height="300" alt="" />
+    <h1>404</h1>
+    <p>山路到这里断了，换条路试试。</p>
+    <a href={url()}>返回首页 →</a>
+  </div>
+</Layout>
