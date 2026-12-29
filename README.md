@@ -19,6 +19,30 @@ posts/
 
 ## 保留笔记顺序
 
+### 从思源同步
+
+在本机打开对应的思源工作空间，导出笔记到 `posts/` 后运行以下命令。先安装本项目的依赖，安装方法见「本地预览」。
+
+```powershell
+.\.venv\Scripts\python.exe sync_order.py --dry-run
+.\.venv\Scripts\python.exe sync_order.py
+```
+
+第一条只预览，第二条重新生成 `note-order.txt` 并替换之前的清单（包括注释）。在终端提示时输入思源 API Token，输入不会显示。也可设置本机环境变量 `SIYUAN_API_TOKEN` 或使用个人用户目录中的 UTF-8 文件 `.siyuan-api-token`。请勿把令牌放进仓库、命令参数或聊天消息。
+
+脚本默认直连本机 127.0.0.1:6806，端口可用 `--port` 修改。脚本读取打开的笔记本与文档树，沿用每个目录在思源中生效的排序。它按名称匹配顶层笔记本或顶层文档，再逐层匹配子文档，只输出已导出到博客的条目。不同父级之间没有共同顺序，保留各组的原有位置。未匹配项或重名项保留本地位置，完全未匹配或请求失败则不写入。
+
+如果导出时省略了父级，可指定对应关系，左侧为博客目录，右侧为思源笔记本名称或 ID 及其下的文档路径。可多次使用 `--map`。例如：
+
+```powershell
+.\.venv\Scripts\python.exe sync_order.py --map "工具=学习笔记/工具" --map "Python=学习笔记/Python" --dry-run
+.\.venv\Scripts\python.exe sync_order.py --map "/=学习笔记/博客" --dry-run
+```
+
+确认后去掉 `--dry-run` 运行。思源里重新排序后需再次同步。将生成的清单随笔记提交并推送，GitHub Pages 构建时直接使用清单，无需访问本机思源。
+
+### 手动排序
+
 在仓库根目录的 `note-order.txt` 中按顺序填写路径，每行一个，相对于 `posts/`，不写扩展名。以 `# ` 开头的行是注释。
 
 ```text
