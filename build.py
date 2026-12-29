@@ -169,8 +169,26 @@ class Node:
     children: dict[str, "Node"] = field(default_factory=dict)
     count: int = 0
 
-    def items(self):
-        return sorted(self.children.items(), key=lambda item: natural_key(Path(item[0])))
+
+def apply_order(tree, path):
+    """Each line ranks one node within its own parent only."""
+    ranks = {}
+    if path.is_file():
+        for line in path.read_text(encoding="utf-8-sig").splitlines():
+            name = line.strip().strip("/")
+            if name and not name.startswith("# "):
+                ranks.setdefault(name, len(ranks))
+
+    def sort(node, prefix):
+        def key(name):
+            return ranks.get(prefix + name, len(ranks)), natural_key(Path(name))
+
+        node.children = {name: node.children[name] for name in sorted(node.children, key=key)}
+        for name, child in node.children.items():
+            if child.children:
+                sort(child, prefix + name + "/")
+
+    sort(tree, "")
 
 
 def scan(posts):
@@ -199,7 +217,7 @@ def branch_id(key):
 
 def navigation(tree, base, current=None, parent=""):
     rows = []
-    for name, node in tree.items():
+    for name, node in tree.children.items():
         key = parent + name
         label = escape(name)
         toggle = children = ""
@@ -238,6 +256,7 @@ def build(root=ROOT):
 
     posts = root / "posts"
     tree, links = scan(posts)
+    apply_order(tree, root / "note-order.txt")
 
     def layout(content, base="", current=None):
         back = f'<a class="back" href="{base}">{icon("arrow")}返回首页</a>' if current else ""
@@ -259,7 +278,7 @@ def build(root=ROOT):
             summaries[source] = (summary, "code" if has_code else "pen")
 
     rows = []
-    for name, node in tree.items():
+    for name, node in tree.children.items():
         if node.source:
             href = "posts/" + quote(links[node.source.as_posix()])
             summary, symbol = summaries[node.source]

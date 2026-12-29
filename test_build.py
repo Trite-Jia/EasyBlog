@@ -6,7 +6,21 @@ import tempfile
 import unittest
 from urllib.parse import quote
 
-from build import build, md, ROOT
+from build import apply_order, build, md, scan, ROOT
+
+
+class AlertTest(unittest.TestCase):
+    def test_alerts(self):
+        for kind in ("NOTE", "TIP", "IMPORTANT", "WARNING", "CAUTION"):
+            html = md.render(f"> [!{kind}]\n> 说明 `x`\n>\n> - 列表")
+            self.assertIn(f'callout-{kind.lower()}', html)
+            self.assertIn(f'class="callout-title">{kind}</div>', html)
+            self.assertNotIn("[!", html)
+            self.assertIn("<code>x</code>", html)
+            self.assertIn("<li>列表</li>", html)
+        self.assertNotIn("<p></p>", md.render("> [!NOTE]\n>\n> 正文"))
+        for text in ("> 普通引用", "> [!OTHER]", "~~~\n> [!NOTE]\n~~~", "[!NOTE]"):
+            self.assertNotIn("callout", md.render(text))
 
 
 class CodeBlockTest(unittest.TestCase):
@@ -69,6 +83,22 @@ class SiYuanTableTest(unittest.TestCase):
 
 
 class DirectoryTest(unittest.TestCase):
+    def test_directory_order(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for group in ("A", "B"):
+                (root / group).mkdir()
+                for note in ("2", "10", "20"):
+                    (root / group / f"{note}.md").touch()
+            (root / "A.md").touch()
+            order = root / "note-order.txt"
+            order.write_text("# example\nB\nA/20\nA/gone\n", encoding="utf-8-sig")
+            tree, _ = scan(root)
+            apply_order(tree, order)
+            self.assertEqual(list(tree.children), ["B", "A"])
+            self.assertEqual(list(tree.children["A"].children), ["20", "2", "10"])
+            self.assertEqual(list(tree.children["B"].children), ["2", "10", "20"])
+
     def test_attachments(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

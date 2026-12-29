@@ -111,7 +111,25 @@ article .footnotes-sep {border:0;border-top:1px solid var(--line);margin-top:2em
 [data-theme="dark"] .banner {background-color:#203558;background-blend-mode:multiply}
 [data-theme="dark"] .banner p {color:#c4d6ed}
 [data-theme="dark"] :is(.tile,.branch:hover,.branch:focus-visible,nav a:hover,nav a[aria-current],#theme:hover) {background:var(--highlight);color:var(--blue)}
-[data-theme="dark"] :is(article .download,blockquote) {background:#182942;border-color:#43628c}
+[data-theme="dark"] :is(article .download,blockquote:not(.callout)) {background:#182942;border-color:#43628c}
+article .callout-note {--accent:#206abd}
+article blockquote.callout {
+  background:color-mix(in srgb,var(--accent) 8%,transparent);
+  border:0;border-left:4px solid var(--accent);border-radius:6px;
+  padding:12px 18px;line-height:1.75;
+}
+article .callout-tip {--accent:#188151}
+article .callout-important {--accent:#8153cc}
+article .callout-warning {--accent:#996000}
+article .callout-caution {--accent:#c03945}
+[data-theme="dark"] article .callout-note {--accent:#58a6ff}
+[data-theme="dark"] article .callout-tip {--accent:#56d394}
+[data-theme="dark"] article .callout-important {--accent:#b89afa}
+[data-theme="dark"] article .callout-warning {--accent:#edba60}
+[data-theme="dark"] article .callout-caution {--accent:#ff848b}
+.callout-title {color:var(--accent);font-weight:650;letter-spacing:.03em}
+.callout > p {margin:.4em 0}
+.callout > :last-child {margin-bottom:0}
 [data-theme="dark"] article .download:hover {background:var(--highlight)}
 [data-theme="dark"] :is(th,td) {border-color:var(--line)}
 [data-theme="dark"] :is(th,code) {background:#202e41}

@@ -2,7 +2,31 @@
 import re
 from html import unescape
 
+from markdown_it.token import Token
 from mdit_py_plugins.footnote import footnote_plugin
+
+
+_ALERT = re.compile(r"^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*(?:\n|$)", re.I)
+
+
+def normalize_alerts(state):
+    """Promote a standalone alert marker at the start of a blockquote."""
+    tokens = state.tokens
+    for i in range(len(tokens) - 3, -1, -1):
+        if tokens[i].type != "blockquote_open" or tokens[i + 1].type != "paragraph_open":
+            continue
+        first = tokens[i + 2]
+        match = _ALERT.match(first.content)
+        if not match:
+            continue
+        kind = match[1].upper()
+        tokens[i].attrSet("class", f"callout callout-{kind.lower()}")
+        title = Token("html_block", "", 0)
+        title.content = f'<div class="callout-title">{kind}</div>\n'
+        first.content = first.content[match.end():]
+        if not first.content:
+            del tokens[i + 1:i + 4]
+        tokens.insert(i + 1, title)
 
 
 _PARAGRAPH = re.compile(r'<p class="indent--?\d+">(.*?)</p>(?:&#10;)?')
@@ -63,5 +87,6 @@ def inline_format(state, silent):
 
 def siyuan_plugin(md):
     md.use(footnote_plugin, inline=False)
+    md.core.ruler.before("inline", "siyuan_alerts", normalize_alerts)
     md.core.ruler.before("inline", "siyuan_cells", normalize_cells)
     md.inline.ruler.before("html_inline", "siyuan_format", inline_format)
