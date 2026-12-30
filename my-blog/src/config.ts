@@ -1,6 +1,6 @@
 export const profile = {
   brand: "EasyBlog",
-  name: "Trite Jia",
+  headline: "技术手记",
   bio: "记录编程、技术探索与生活中的思考。",
   github: "https://github.com/Trite-Jia",
   nav: [

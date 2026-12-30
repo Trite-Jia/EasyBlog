@@ -262,7 +262,7 @@ b {
 .intro h1 {
   font-size: clamp(56px, 5.2vw, 76px);
   font-weight: 800;
-  letter-spacing: -0.064em;
+  letter-spacing: 0.025em;
   line-height: 1.18;
   margin: 13px 0;
 }

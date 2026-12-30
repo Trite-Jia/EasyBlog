@@ -16,7 +16,7 @@ import "../style.css";
 const { title, description = profile.bio, article = false } = Astro.props;
 const full = title
   ? title + " · " + profile.brand
-  : profile.brand + " · " + profile.name;
+  : profile.brand + " · " + profile.headline;
 const current = Astro.url.pathname.slice(base.length);
 ---
 
@@ -105,7 +105,7 @@ const current = Astro.url.pathname.slice(base.length);
     </main>
     <footer class="wrap flex items-center justify-between">
       <span>
-        © {new Date().getFullYear()} {profile.name}
+        © {new Date().getFullYear()} {profile.brand}
       </span>
       <a class="flex items-center gap-2" href={url("rss.xml")}>
         <Rss size={15} /> RSS
