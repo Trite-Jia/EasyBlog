@@ -5,7 +5,7 @@ import { readingOrder } from "../../lib/tree";
 import { posts } from "../../lib/posts";
 import { render } from "../../lib/render";
 import { url, profile } from "../../config";
-import { ArrowLeft, Clock3, CalendarDays, List } from "@lucide/astro";
+import { ArrowLeft, Clock3, CalendarDays, List, Link } from "@lucide/astro";
 import "katex/dist/katex.min.css";
 import "../../reading.css";
 export function getStaticPaths() {
@@ -92,6 +92,8 @@ const g = profile.giscus;
       <div id="comments" data-options={JSON.stringify(g)}></div>
     )}
   </div>
+  <template id="heading-icon"><Link size={18} aria-hidden="true" /></template>
+  <div id="heading-status" role="status"></div>
   <template id="copy">
     <svg
       width="15"

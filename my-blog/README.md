@@ -26,7 +26,7 @@ pnpm preview --host 127.0.0.1 --port 4323
 
 - `src/config.ts` 集中维护站名、署名、简介、导航、GitHub、精选文章 ID 和评论配置。
 - `src/style.css` 管理浅灰、近黑、冷灰蓝、字体、间距和断点。拉丁字母使用本地 Manrope，代码使用 IBM Plex Mono。中文依次匹配苹方、微软雅黑及思源黑体系列。
-- `src/reading.css` 管理文章排版。桌面正文最宽 1080px、字号 18px、引用 16px。手机正文 17px、引用 15px。思源正文的行首全角空格在渲染时清理，代码块保留原缩进。
+- `src/reading.css` 管理文章排版。桌面正文最宽 1080px、字号 17px、引用 15px。手机正文 16px、引用 14px。正文标题显示 H1～H6 等级，悬停或键盘聚焦时可复制章节链接，触屏上直接显示链接按钮。思源正文的行首全角空格在渲染时清理，代码块保留原缩进。
 - `src/components/` 放公共布局、列表、技术插图和笔记树。`scripts/art.mjs` 用固定随机种子绘制山景，运行 `node scripts/art.mjs` 可重新生成两套 SVG。更换品牌时同时替换 `public/logo.svg` 和 `public/og.png`。
 - `src/pages/` 定义入口、文章、归档、404、附件和订阅源。`src/ui.ts` 处理主题和搜索，`src/read.ts` 处理阅读进度、复制、图片放大、图表和评论。
 

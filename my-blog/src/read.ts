@@ -33,6 +33,38 @@ function track() {
 }
 window.addEventListener("scroll", track, { passive: true });
 track();
+const linkIcon = document.querySelector<HTMLTemplateElement>("#heading-icon")!;
+const feedback = document.querySelector<HTMLElement>("#heading-status")!;
+let feedbackTimer: number;
+article
+  .querySelectorAll<HTMLElement>(".prose :is(h1,h2,h3,h4,h5,h6)[id]")
+  .forEach((heading) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "heading-copy";
+    button.title = "复制章节链接";
+    button.setAttribute(
+      "aria-label",
+      "复制章节链接 " + heading.textContent?.trim(),
+    );
+    button.append(linkIcon.content.cloneNode(true));
+    button.onclick = async () => {
+      const url = new URL(location.href);
+      url.hash = encodeURIComponent(heading.id);
+      try {
+        await navigator.clipboard.writeText(url.href);
+        feedback.textContent = "章节链接已复制";
+        clearTimeout(feedbackTimer);
+        feedbackTimer = window.setTimeout(
+          () => (feedback.textContent = ""),
+          1800,
+        );
+      } catch {
+        window.prompt("请手动复制章节链接", url.href);
+      }
+    };
+    heading.append(button);
+  });
 const zoom = document.querySelector<HTMLDialogElement>("#zoom")!;
 zoom.onclick = () => zoom.close();
 document.querySelectorAll<HTMLImageElement>(".prose img").forEach((img) => {
