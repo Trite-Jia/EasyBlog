@@ -19,6 +19,8 @@ main {margin-block:48px 64px}
 .banner {background:#eff6ff url(hills.svg) right center/100% 100% no-repeat;border-radius:18px;height:clamp(170px,21vw,210px);display:flex;flex-direction:column;justify-content:center;padding:0 6%;margin-bottom:20px}
 h1 {line-height:1.4;font-size:clamp(28px,4vw,36px);margin:0;letter-spacing:.02em}
 .banner p {color:#526b8d;margin:9px 0 0;font-size:15px}
+.banner .journal-link {align-self:flex-start;margin-top:10px;padding:7px 15px;border-radius:7px;background:#17684f;color:white;font-size:14px;font-weight:600;text-decoration:none}
+.banner .journal-link:hover {background:#10543f}
 .posts {list-style:none;margin:0;padding:0}
 .posts a {border-bottom:1px solid var(--line);padding:28px 12px;gap:22px}
 .icon {width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;flex:none}

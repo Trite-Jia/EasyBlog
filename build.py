@@ -291,7 +291,9 @@ def build(root=ROOT):
           {icon("arrow")}</a></li>""")
     listing = '<ul class="posts">' + "".join(rows) + '</ul>' if rows else '<p>暂无文章</p>'
     home = f"""<div class="home"><section class="banner"><h1>文章目录</h1>
-          <p>共 {len(links)} 篇文章</p></section>{listing}</div>"""
+          <p>共 {len(links)} 篇文章</p>
+          <a class="journal-link" href="https://trite-jia.github.io/EasyBlog/my-blog/">进入新版博客 →</a>
+          </section>{listing}</div>"""
     write(out / "index.html", "EasyBlog", layout(home))
     print(f"Built {len(links)} posts in {out}")
 

@@ -1,6 +1,6 @@
 # EasyBlog · 技术手记
 
-新版是独立的 Astro 静态站。现有 Python 博客继续发布在 [原站](https://trite-jia.github.io/EasyBlog/)，另一个入口是 [新版](https://trite-jia.github.io/EasyBlog/my-blog/)。两站共用仓库根目录的 `posts/`，新版另外读取 `my-blog/src/writing/`。无需数据库，也无需在 GitHub 上运行常驻服务。
+新版是独立的 Astro 静态站。现有 Python 博客继续发布在 [原站](https://trite-jia.github.io/EasyBlog/)，首页提供 [新版](https://trite-jia.github.io/EasyBlog/my-blog/) 入口。两站共用仓库根目录的 `posts/`，新版另外读取 `my-blog/src/writing/`。无需数据库，也无需在 GitHub 上运行常驻服务。
 
 ## 本地运行
 
