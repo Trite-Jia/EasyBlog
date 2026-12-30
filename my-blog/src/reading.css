@@ -7,15 +7,21 @@
   transform-origin: left;
 }
 .reader {
-  max-width: 760px;
+  max-width: 1080px;
   position: relative;
   padding-top: 54px;
+}
+@media (min-width: 1221px) {
+  .reader.wrap {
+    width: min(1080px, 100% - 360px);
+    margin-left: max(308px, (100% - 1080px) / 2);
+  }
 }
 .reading-tree {
   position: fixed;
   top: 140px;
   left: 20px;
-  width: min(256px, 50vw - 430px);
+  width: 248px;
   font-size: 14px;
   color: var(--muted);
 }
@@ -64,41 +70,6 @@
   border-bottom: 1px solid var(--line);
   padding-bottom: 30px;
   margin-bottom: 36px;
-}
-.reader aside {
-  position: fixed;
-  top: 146px;
-  left: calc(50% + 435px);
-  width: min(215px, 50vw - 455px);
-  max-height: 68vh;
-  overflow: auto;
-  scrollbar-width: thin;
-}
-aside b {
-  margin-bottom: 14px;
-  font-size: 14px;
-}
-aside a,
-.mobiletoc a {
-  font-size: 14px;
-  color: var(--muted);
-  padding: 6px 0;
-  display: block;
-  border-left: 2px solid var(--line);
-  overflow-wrap: anywhere;
-}
-aside a[aria-current] {
-  border-color: var(--accent);
-  font-weight: 600;
-}
-.mobiletoc {
-  display: none;
-  padding: 15px 20px;
-  background: var(--code);
-  margin-bottom: 28px;
-}
-.mobiletoc a {
-  border: 0;
 }
 .prose {
   font-size: 18px;
@@ -149,6 +120,8 @@ aside a[aria-current] {
   text-underline-offset: 4px;
 }
 .prose blockquote {
+  font-size: 16px;
+  line-height: 1.8;
   padding: 0.5em 1.1em;
   background: var(--code);
   border-left: 3px solid var(--muted);
@@ -304,12 +277,6 @@ aside a[aria-current] {
   .tree-scroll {
     max-height: 52dvh;
   }
-  .reader aside {
-    display: none;
-  }
-  .mobiletoc {
-    display: block;
-  }
 }
 @media (max-width: 740px) {
   .prose {
@@ -323,6 +290,9 @@ aside a[aria-current] {
     gap: 5px;
     font-size: 13px;
     margin-bottom: 24px;
+  }
+  .prose blockquote {
+    font-size: 15px;
   }
   .prose code {
     font-size: 14px;

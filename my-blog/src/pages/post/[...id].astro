@@ -16,9 +16,7 @@ const p = posts[index];
 const reading = readingOrder(p);
 const component: any = await p.component?.();
 const Content = component?.Content;
-const { html, heads } = Content
-  ? { html: "", heads: await component.getHeadings() }
-  : await render(p);
+const html = Content ? "" : await render(p);
 const related = posts
   .filter(
     (x) =>
@@ -29,9 +27,6 @@ const related = posts
 const links = related.length
   ? related
   : posts.filter((x) => x !== p).slice(0, 2);
-const toc = (heads as { text: string; depth: number; slug: string }[]).filter(
-  (h) => h.depth <= 3,
-);
 const g = profile.giscus;
 ---
 
@@ -66,14 +61,6 @@ const g = profile.giscus;
         <Clock3 size={15} />
         {p.minutes} 分钟
       </div>
-      {toc.length > 0 && (
-        <details class="mobiletoc" data-pagefind-ignore>
-          <summary>文章目录</summary>
-          {toc.map((h) => (
-            <a href={"#" + h.slug}>{h.text}</a>
-          ))}
-        </details>
-      )}
       <div class="prose">
         {Content ? <Content /> : <Fragment set:html={html} />}
       </div>
@@ -83,26 +70,6 @@ const g = profile.giscus;
         ))}
       </div>
     </article>
-    {toc.length > 0 && (
-      <aside>
-        <b class="flex items-center gap-2">
-          <List size={17} />
-          文章目录
-        </b>
-        {toc.map((h) => (
-          <a
-            style={
-              "padding-left:" +
-              (12 + 12 * (h.depth - Math.min(...toc.map((t) => t.depth)))) +
-              "px"
-            }
-            href={"#" + h.slug}
-          >
-            {h.text}
-          </a>
-        ))}
-      </aside>
-    )}
     <div class="adjacent">
       {reading.adjacent.map((x, i) =>
         x ? (

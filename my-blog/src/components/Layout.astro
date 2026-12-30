@@ -21,7 +21,7 @@ const current = Astro.url.pathname.slice(base.length);
 ---
 
 <!doctype html>
-<html lang="zh-CN" data-base={base}>
+<html lang="zh-CN" data-theme="dark" data-base={base}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
@@ -44,7 +44,7 @@ const current = Astro.url.pathname.slice(base.length);
     <script is:inline>
       try {
         document.documentElement.dataset.theme =
-          localStorage.getItem("journal-theme") || "system";
+          localStorage.getItem("journal-theme") || "dark";
       } catch {}
     </script>
   </head>

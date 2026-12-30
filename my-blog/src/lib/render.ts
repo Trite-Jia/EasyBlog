@@ -37,6 +37,14 @@ const shiki = createHighlighter({
 const md = new MarkdownIt({ html: false })
   .use(footnote as unknown as (parser: InstanceType<typeof MarkdownIt>) => void)
   .use(katex, { throwOnError: false });
+// 思源导出的段首全角空格只在行内解析之前清理，保留代码和列表的结构缩进。
+md.core.ruler.before("inline", "siyuan-indent", (state) => {
+  for (const token of state.tokens) {
+    if (token.type === "inline") {
+      token.content = token.content.replace(/^[\t \u00a0\u200b]*\u3000+[\u3000 \t]*/gm, "");
+    }
+  }
+});
 const esc = md.utils.escapeHtml;
 export const media = new Map<string, string>();
 function asset(p: Post, src: string) {
@@ -67,17 +75,14 @@ for (const p of posts)
 
 export async function render(p: Post) {
   const high = await shiki;
-  const heads: { depth: number; slug: string; text: string }[] = [];
+  let heading = 0;
   const tokens = md.parse(p.source, {});
   let inTable = false;
   for (const [i, t] of tokens.entries()) {
     if (t.type === "table_open") inTable = true;
     if (t.type === "table_close") inTable = false;
     if (t.type === "heading_open") {
-      const text = tokens[i + 1].content.replace(/[*_\x60]/g, "");
-      const slug = "section-" + (heads.length + 1);
-      heads.push({ depth: Number(t.tag[1]), slug, text });
-      t.attrSet("id", slug);
+      t.attrSet("id", "section-" + ++heading);
     }
     if (t.type === "fence") {
       const label = t.info.trim().split(/\s/)[0] || "text";
@@ -176,5 +181,5 @@ export async function render(p: Post) {
       }
     }
   }
-  return { heads, html: md.renderer.render(tokens, md.options, {}) };
+  return md.renderer.render(tokens, md.options, {});
 }

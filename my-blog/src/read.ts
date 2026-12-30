@@ -21,11 +21,6 @@ function layoutTree() {
 tree.addEventListener("toggle", locateCurrent);
 wide.addEventListener("change", layoutTree);
 layoutTree();
-const links = [...document.querySelectorAll<HTMLAnchorElement>("aside a")];
-const sections = links.map((a) =>
-  document.getElementById(decodeURIComponent(a.hash.slice(1))),
-);
-let active = -1;
 function track() {
   progress.style.transform =
     "scaleX(" +
@@ -35,17 +30,6 @@ function track() {
         Math.max(1, article.offsetTop + article.offsetHeight - innerHeight),
     ) +
     ")";
-  let n = 0;
-  sections.forEach((s, i) => {
-    if (s && s.getBoundingClientRect().top < 130) n = i;
-  });
-  if (n !== active) {
-    links[active]?.removeAttribute("aria-current");
-    links[n]?.setAttribute("aria-current", "location");
-    const side = links[n]?.parentElement;
-    if (side) side.scrollTop = links[n].offsetTop - side.clientHeight / 2;
-    active = n;
-  }
 }
 window.addEventListener("scroll", track, { passive: true });
 track();
