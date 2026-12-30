@@ -8,7 +8,7 @@ export const GET = () =>
       .slice(0, 30)
       .map((p) => {
         const link = escape(new URL(p.href, absolute()).href);
-        return `<item><title>${escape(p.title)}</title><link>${link}</link><guid>${link}</guid><pubDate>${new Date(p.stamp).toUTCString()}</pubDate><description>${escape(p.summary)}</description></item>`;
+        return `<item><title>${escape(p.title)}</title><link>${link}</link><guid>${link}</guid><pubDate>${new Date(p.published).toUTCString()}</pubDate><description>${escape(p.summary)}</description></item>`;
       })
       .join("")}</channel></rss>`,
     { headers: { "Content-Type": "application/rss+xml" } },

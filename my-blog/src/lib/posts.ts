@@ -1,39 +1,22 @@
 import fs from "node:fs";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
+import { articleDates } from "../../scripts/dates.mjs";
 import matter from "gray-matter";
 import { profile, url } from "../config";
 
 const mdx = import.meta.glob("../writing/**/*.mdx");
-const times = new Map<string, number>();
-const pushed: Record<string, number> =
-  process.env.GITHUB_ACTIONS && fs.existsSync(".push-times.json")
-    ? JSON.parse(fs.readFileSync(".push-times.json", "utf8"))
-    : {};
+type Dates = { published: number; modified: number };
+let times: Record<string, Dates> = {};
 try {
-  const log = execFileSync(
-    "git",
-    [
-      "-c",
-      "core.quotePath=false",
-      "log",
-      "--no-renames",
-      "--format=@%ct",
-      "--name-only",
-      "--relative=",
-      "--",
-      "src/writing",
-      "../posts",
-    ],
-    { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 },
-  );
-  let stamp = 0;
-  for (const line of log.split(/\r?\n/)) {
-    if (/^@\d+$/.test(line)) stamp = Number(line.slice(1)) * 1000;
-    else if (line && !times.has(line)) times.set(line, stamp);
-  }
+  times =
+    process.env.GITHUB_ACTIONS && fs.existsSync(".push-times.json")
+      ? JSON.parse(fs.readFileSync(".push-times.json", "utf8"))
+      : articleDates(process.cwd());
 } catch {
   console.warn("无 Git 历史，使用文件修改时间");
+}
+export function localTime(ms: number) {
+  return new Date(ms + 28800000).toISOString().slice(0, 16).replace("T", " ");
 }
 
 function files(dir: string): string[] {
@@ -78,9 +61,9 @@ function read(file: string) {
     : [rel.split("/")[1] || title];
   const id = (legacy ? "notes/" : "") + rel;
   const gitPath = legacy ? file.slice(3) : "my-blog/" + file;
-  const stamp =
-    pushed[gitPath] ?? times.get(gitPath) ?? fs.statSync(file).mtimeMs;
-  const date = new Date(stamp + 28800000).toISOString().slice(0, 10);
+  const stamp = times[gitPath]?.modified ?? fs.statSync(file).mtimeMs;
+  const published = times[gitPath]?.published ?? stamp;
+  const date = localTime(stamp).slice(0, 10);
   return {
     file,
     id,
@@ -88,6 +71,7 @@ function read(file: string) {
     source,
     category,
     tags,
+    published,
     stamp,
     date,
     href: url("post/" + id.split("/").map(encodeURIComponent).join("/") + "/"),

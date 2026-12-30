@@ -2,7 +2,7 @@
 import Layout from "../../components/Layout.astro";
 import Tree from "../../components/Tree.astro";
 import { readingOrder } from "../../lib/tree";
-import { posts } from "../../lib/posts";
+import { posts, localTime } from "../../lib/posts";
 import { render } from "../../lib/render";
 import { url, profile } from "../../config";
 import { ArrowLeft, Clock3, CalendarDays, List, Link } from "@lucide/astro";
@@ -56,7 +56,7 @@ const g = profile.giscus;
         </a>
         <i />
         <CalendarDays size={15} />
-        {p.date}
+        <time datetime={new Date(p.published).toISOString()}>发布于 {localTime(p.published)}</time>
         <i />
         <Clock3 size={15} />
         {p.minutes} 分钟
@@ -68,6 +68,10 @@ const g = profile.giscus;
         {p.tags.map((t) => (
           <a href={url("articles/?tag=" + encodeURIComponent(t))}>#{t}</a>
         ))}
+      </div>
+      <div class="modified" data-pagefind-ignore>
+        <Clock3 size={14} />
+        <time datetime={new Date(p.stamp).toISOString()}>最后修改于 {localTime(p.stamp)}</time>
       </div>
     </article>
     <div class="adjacent">
