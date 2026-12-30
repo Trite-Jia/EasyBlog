@@ -24,8 +24,13 @@
   --text: light-dark(#1a1b20, #e5e5e9);
   --muted: light-dark(#60626a, #a6a7af);
   --line: light-dark(#dedee2, #292a30);
-  --accent: light-dark(#395578, #b3c8ea);
-  --wash: light-dark(#e9edf4, #20232b);
+  --accent: light-dark(#075cc7, #57adff);
+  --green: light-dark(#007749, #30e990);
+  --purple: light-dark(#7032bd, #c394ff);
+  --orange: light-dark(#b64a00, #ff9545);
+  --pink: light-dark(#b42a62, #ff739d);
+  --gold: light-dark(#906000, #ffca42);
+  --wash: light-dark(#e7f1ff, #12243a);
   --code: light-dark(#f3f3f5, #161619);
 }
 * {
@@ -90,7 +95,7 @@ a[aria-current],
   outline-offset: 4px;
 }
 ::selection {
-  background: #7699cc55;
+  background: #338aff55;
 }
 .wrap {
   width: min(var(--wrap), 100% - 2 * var(--gutter));
@@ -209,9 +214,6 @@ kbd {
   isolation: isolate;
   margin: 16px 0 20px;
 }
-.intro img, .lost img {
-  filter: grayscale(1);
-}
 .intro img {
   position: absolute;
   z-index: -1;
@@ -224,13 +226,11 @@ kbd {
 [data-theme="dark"] .lost img {
   content: var(--night, normal);
   mix-blend-mode: normal;
-  filter: grayscale(1) brightness(1.12);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .intro img {
     content: var(--night, normal);
     mix-blend-mode: normal;
-    filter: grayscale(1) brightness(1.12);
   }
 }
 .eyebrow,
@@ -248,6 +248,18 @@ kbd {
   font: 12px var(--mono);
   letter-spacing: 2px;
   gap: 12px;
+}
+.eyebrow, .intro h1 span, nav a[aria-current] {
+  color: var(--green);
+}
+.intro-links a:last-child svg, footer a svg, .lucide-rss {
+  color: var(--orange);
+}
+#theme svg:first-child, .section-title .lucide-bookmark {
+  color: var(--gold);
+}
+#theme svg:nth-child(2) {
+  color: var(--purple);
 }
 .eyebrow:before {
   content: "";
@@ -306,11 +318,11 @@ b {
   margin-top: 19px;
 }
 .feature {
-  background: light-dark(#f0f0f1, #171719);
+  background: light-dark(#f6f1ff, #1a1526);
   color: var(--text);
   padding: 26px 28px;
   min-height: 190px;
-  border: 1px solid #88899035;
+  border: 1px solid #a067ff55;
   border-radius: 13px;
   position: relative;
   isolation: isolate;
@@ -318,16 +330,18 @@ b {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  --ink: #868892;
-  --mid: #ceced4;
-  --tint: light-dark(#535561, #d9d9e1);
+  --ink: #7d33f5;
+  --mid: #b67aff;
+  --shine: #e4caff;
+  --tint: var(--purple);
 }
 .feature.slate {
-  background: light-dark(#eef0f4, #181a20);
-  border-color: #79869c38;
-  --ink: #7888a2;
-  --mid: #c0cada;
-  --tint: light-dark(#3a6280, #a3c6e3);
+  background: light-dark(#edf6ff, #0e1b2e);
+  border-color: #228aff66;
+  --ink: #006bff;
+  --mid: #26acff;
+  --shine: #99eaff;
+  --tint: var(--accent);
 }
 .diagram {
   position: absolute;
@@ -336,12 +350,12 @@ b {
   height: 100%;
   top: 0;
   z-index: -1;
-  color: light-dark(#50525d, #16171c);
+  color: #2b0d59;
   mask-image: linear-gradient(to right, transparent, black 25%);
   transition: transform 0.4s;
 }
 .slate .diagram {
-  color: light-dark(#405f77, #141922);
+  color: #002d6b;
 }
 .feature h3 .phrase {
   display: inline-block;
@@ -352,6 +366,7 @@ b {
 }
 .feature:hover {
   color: var(--tint);
+  border-color: var(--tint);
 }
 .feature-tag {
   font-size: 14px;
@@ -426,10 +441,15 @@ time {
 .rows a > svg {
   color: var(--muted);
 }
+[data-cat="Python"] { --category: var(--purple); }
+[data-cat="人工智能"] { --category: var(--pink); }
+[data-cat="Linux"] { --category: var(--gold); }
+[data-cat="前端开发"], [data-cat="工具"] { --category: var(--orange); }
+[data-cat="个人成长"] { --category: var(--green); }
 .cat {
   font-size: 12px;
-  color: var(--accent);
-  background: var(--wash);
+  color: var(--category, var(--accent));
+  background: color-mix(in srgb, currentColor 12%, var(--bg));
   padding: 3px 9px;
   border-radius: 5px;
 }

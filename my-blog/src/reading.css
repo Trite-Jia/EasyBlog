@@ -134,9 +134,10 @@
   border-color: var(--alert);
   background: color-mix(in srgb, var(--alert) 7%, var(--bg));
 }
-.prose :is(.warning, .caution) {
-  --alert: light-dark(#ab591f, #f0a16a);
-}
+.prose .tip { --alert: var(--green); }
+.prose .important { --alert: var(--purple); }
+.prose .warning { --alert: var(--orange); }
+.prose .caution { --alert: var(--pink); }
 .alert:before {
   content: attr(data-label);
   font: 600 15px var(--mono);
@@ -182,8 +183,8 @@
 .prose :not(pre) > code {
   padding: 2px 5px;
   border-radius: 5px;
-  background: var(--wash);
-  color: var(--accent);
+  background: color-mix(in srgb, var(--purple) 10%, var(--bg));
+  color: var(--purple);
 }
 .codebox {
   border: 1px solid var(--line);

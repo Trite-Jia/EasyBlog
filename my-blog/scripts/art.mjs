@@ -5,10 +5,10 @@ const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 let art = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 300"><defs>
 <linearGradient id="fade" x2="1" y2="0"><stop stop-color="white" stop-opacity="0"/><stop offset=".36" stop-color="white"/><stop offset=".9" stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient>
 <mask id="m"><path fill="url(#fade)" d="M0 0H800V300H0Z"/></mask>
-<linearGradient id="mist" x2="0" y2="1"><stop stop-color="#397965"/><stop offset="1" stop-color="#edf3e9" stop-opacity=".1"/></linearGradient>
+<linearGradient id="mist" x2="0" y2="1"><stop stop-color="#637caf"/><stop offset="1" stop-color="#f4f5fb" stop-opacity=".1"/></linearGradient>
 <filter id="noise"><feTurbulence baseFrequency=".55" numOctaves="3" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter>
 <path id="pine" d="M0 0l-2 7 1-1-3 6 2-1-3 5 2-1-3 6 5-1v3h2v-3l5 1-3-6 2 2-3-6 2 1-3-6 1 1Z"/>
-</defs><g mask="url(#m)"><circle cx="525" cy="106" r="61" fill="#a8cbb5"/>`;
+</defs><g mask="url(#m)"><circle cx="525" cy="106" r="61" fill="#ffad4d"/>`;
 const n = Math.round;
 function ridge(points, color, opacity, trees = 0) {
   let d = "",
@@ -105,7 +105,7 @@ ridge(
     [307, 192],
     [395, 226],
   ],
-  "#337965",
+  "#426ab3",
   0.75,
   0.54,
 );
@@ -118,14 +118,14 @@ ridge(
     [800, 139],
     [800, 225],
   ],
-  "#255e50",
+  "#274985",
   0.87,
   0.8,
 );
 for (let i = 0; i < 280; i++) {
   const x = n(rnd() * 800),
     y = n(213 + rnd() ** 1.55 * 77);
-  art += `<path stroke="#528873" opacity=".32" stroke-width=".7" d="M${x} ${y}h${n(3 + rnd() * 50)}"/>`;
+  art += `<path stroke="#567aba" opacity=".32" stroke-width=".7" d="M${x} ${y}h${n(3 + rnd() * 50)}"/>`;
 }
 ridge(
   [
@@ -135,7 +135,7 @@ ridge(
     [800, 172],
     [800, 269],
   ],
-  "#123f36",
+  "#142348",
   1,
   1.7,
 );
@@ -148,12 +148,12 @@ ridge(
     [247, 233],
     [306, 262],
   ],
-  "#174e40",
+  "#1e3361",
   0.94,
   1,
 );
-art += `<path fill="#154737" d="M411 241q24 3 45-1l-7 5h-32zm22 0 4-10 3 1 2 10z"/><circle cx="438" cy="229" r="2" fill="#154737"/><path stroke="#154737" d="M426 248l18-15"/>
-<g fill="#183f35">`;
+art += `<path fill="#162641" d="M411 241q24 3 45-1l-7 5h-32zm22 0 4-10 3 1 2 10z"/><circle cx="438" cy="229" r="2" fill="#162641"/><path stroke="#162641" d="M426 248l18-15"/>
+<g fill="#1a2845">`;
 for (const [x, y, s] of [
   [370, 54, 1],
   [402, 71, 0.77],
@@ -168,8 +168,8 @@ writeFileSync("public/range.svg", art);
 writeFileSync(
   "public/night.svg",
   art
-    .replaceAll("#183f35", "#bad7cb")
-    .replaceAll("#154737", "#82cba9")
-    .replaceAll("#edf3e9", "#94c9b5")
-    .replaceAll("#528873", "#89bba6"),
+    .replaceAll("#1a2845", "#e1eaff")
+    .replaceAll("#162641", "#ffc26a")
+    .replaceAll("#f4f5fb", "#94baff")
+    .replaceAll("#567aba", "#8cbbff"),
 );

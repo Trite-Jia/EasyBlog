@@ -17,10 +17,10 @@ const { docker } = Astro.props;
       height="18"
       patternUnits="userSpaceOnUse"
     >
-      <path opacity=".2" stroke-width=".7" d="M0 0L32 18M0 18L32 0" />
+      <path stroke="var(--tint)" opacity=".2" stroke-width=".7" d="M0 0L32 18M0 18L32 0" />
     </pattern>
     <linearGradient id={docker ? "b" : "g"} x2="1" y2="1">
-      <stop stop-color="var(--paper)" />
+      <stop stop-color="var(--shine)" />
       <stop offset="1" stop-color="var(--ink)" />
     </linearGradient>
   </defs>
@@ -29,7 +29,7 @@ const { docker } = Astro.props;
     stroke="none"
     d="M0 0H220V180H0Z"
   />
-  <g stroke-dasharray="3 4" opacity=".55">
+  <g stroke="var(--tint)" stroke-dasharray="3 4" opacity=".55">
     <path d="M108 0V180M42 0V180M174 0V180M0 90H220" />
   </g>
   {docker ? (
@@ -43,7 +43,7 @@ const { docker } = Astro.props;
             <path opacity=".78" d={`M${-9 + j * 6} ${28 - j * 3.4}v16`} />
           ))}
           <path
-            stroke="var(--paper)"
+            stroke="var(--shine)"
             d="M-57 7v15l16 9V16ZM-36 19v15l16 9V28ZM-49 11v15M-28 24v15"
           />
           {Array.from({ length: 7 }, (_, j) => (
@@ -59,7 +59,7 @@ const { docker } = Astro.props;
           <path fill="var(--mid)" d="M-64 0v9L0 45 64 9V0Z" />
           <path fill="var(--ink)" d="M0 36v9L64 9V0Z" />
           <path fill="url(#g)" d="M-64 0 0-36 64 0 0 36Z" />
-          <path fill="var(--paper)" d="M-46 0 0-26 46 0 0 26Z" />
+          <path fill="var(--shine)" d="M-46 0 0-26 46 0 0 26Z" />
           {Array.from({ length: 8 }, (_, j) => (
             <path opacity=".8" d={`M${-39 + j * 5} ${j * 2.8}l40-22`} />
           ))}
