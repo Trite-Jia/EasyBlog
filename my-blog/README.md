@@ -1,6 +1,6 @@
 # EasyBlog · 技术手记
 
-新版是独立的 Astro 静态站。现有 Python 博客继续发布在 [原站](https://trite-jia.github.io/EasyBlog/)，首页提供 [新版](https://trite-jia.github.io/EasyBlog/my-blog/) 入口。两站共用仓库根目录的 `posts/`，新版另外读取 `my-blog/src/writing/`。无需数据库，也无需在 GitHub 上运行常驻服务。
+[技术手记](https://trite-jia.github.io/EasyBlog/) 使用 Astro 构建。网站读取仓库根目录的 `posts/` 与 `my-blog/src/writing/`。
 
 ## 本地运行
 
@@ -20,7 +20,7 @@ pnpm build
 pnpm preview --host 127.0.0.1 --port 4323
 ```
 
-默认生产预览为 http://127.0.0.1:4323/ 。若要模拟 GitHub 项目路径，在构建和预览前设置 `$env:BASE_PATH='/EasyBlog/my-blog'`，然后访问 http://127.0.0.1:4323/EasyBlog/my-blog/ 。另开终端即可恢复默认值。
+默认生产预览为 http://127.0.0.1:4323/ 。若要模拟 GitHub 项目路径，在构建和预览前设置 `$env:BASE_PATH='/EasyBlog'`，然后访问 http://127.0.0.1:4323/EasyBlog/ 。另开终端即可恢复默认值。
 
 ## 修改个人资料与风格
 
@@ -34,9 +34,9 @@ pnpm preview --host 127.0.0.1 --port 4323
 
 阅读页左侧的「阅读目录」显示当前文档库，右侧「文章目录」显示本文的章节。窄屏时两者可在正文上方展开。点击箭头折叠分支，点击名称阅读。切换文章时会定位当前笔记并保留手动展开的分支。上下篇按目录从上到下排列，先读父文，再读子文，跳过没有正文的分组。思源与新版独立文章各自成树。根目录 `note-order.txt` 中每行写一个相对 posts 的路径，省略 .md，例如 `工具/IDEA/Git`。同级已列出的条目优先，其他条目自然排序。新版独立文章的排序路径加 `writing:` 前缀。
 
-**原有思源流程**。直接将导出的 Markdown 和同目录 assets 放进仓库根目录 `posts/`，两站都会更新。保留同名目录关系，文章列表页可展开「思源笔记目录」，按根目录 `note-order.txt` 的相对路径排序。没有同名 Markdown 的目录只用于展开。树与按时间排序的文章列表相互独立。
+**原有思源流程**。直接将导出的 Markdown 和同目录 assets 放进仓库根目录 `posts/`，推送后自动发布。保留同名目录关系，文章列表页可展开「思源笔记目录」，按根目录 `note-order.txt` 的相对路径排序。没有同名 Markdown 的目录只用于展开。树与按时间排序的文章列表相互独立。
 
-**只发布在新版**。在 `my-blog/src/writing/` 增加 UTF-8 编码的 .md 文档。可以分目录。没有元数据时自动使用文件名、目录名和正文开头。需要自定义时参考下例。
+**独立文章**。在 `my-blog/src/writing/` 增加 UTF-8 编码的 .md 文档。可以分目录。没有元数据时自动使用文件名、目录名和正文开头。需要自定义时参考下例。
 
 ```markdown
 ---
@@ -71,10 +71,10 @@ summary: 逐条比对构建输入，解释缓存失效的原因。
 
 ## 发布和验证
 
-1. GitHub Pages 的发布来源选 GitHub Actions。根目录工作流 `.github/workflows/pages.yml` 拉取完整历史，构建原站，构建新版并复制到发布目录的 my-blog 子目录，最终只上传一个 Pages 产物。
+1. GitHub Pages 的发布来源选 GitHub Actions。根目录工作流 `.github/workflows/pages.yml` 拉取完整历史，仅构建 Astro 站点并将 my-blog/dist 作为 Pages 根目录上传。历史 my-blog 子路径和旧版 posts/*.html 文章链接自动跳转至新地址。
 2. 提交文章和附件，推送到 main。到 [Actions](https://github.com/Trite-Jia/EasyBlog/actions) 查看 Publish EasyBlog。需要重发可手动运行工作流。不要把 dist 提交进仓库。
 3. Cloudflare Pages 或 Vercel 可将项目根设为 my-blog，构建命令用 `pnpm build`，产物目录用 `dist`。把 SITE_URL 设为站点源地址（含协议），BASE_PATH 默认为 /。要读取原站文章，请让构建环境包含父目录、posts 和 Git 历史。只复制 my-blog 可单独构建示例站。
-4. 构建生成 `rss.xml`、`sitemap.xml`、`robots.txt` 和 `404.html`。GitHub 子路径使用宿主站点的根级错误页和爬虫规则。新版错误页可直接访问 `/EasyBlog/my-blog/404.html`。
+4. 构建生成 `rss.xml`、`sitemap.xml`、`robots.txt` 和 `404.html`。GitHub 子路径使用宿主站点的根级错误页和爬虫规则。新版错误页可直接访问 `/EasyBlog/404.html`。
 5. `pnpm check` 进行 Astro 和 TypeScript 检查。`pnpm build` 生成静态 HTML 和 Pagefind 索引，再由 `scripts/verify.mjs` 检查站内地址、静态资源和文章数。保留原始示例时可额外设置 `$env:TEST_SAMPLES='1'`，检查公式、图表、MDX、图片和提示框标记。性能评测请针对生产预览运行 Lighthouse。
 
 ## 插画再设计参考

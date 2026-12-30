@@ -1,5 +1,7 @@
 # EasyBlog
 
+[技术手记](https://trite-jia.github.io/EasyBlog/) 已使用 Astro。发布、预览和配置请看 [新版使用说明](my-blog/README.md)。下文保留旧版 Python 工具与思源排序脚本的用法。
+
 把 UTF-8 编码的 `.md` 文件或分类文件夹放到 `posts/`，无需文件头。同级按名称自然排序，目录隐藏扩展名。正文没有一级标题开头时会补上文件名。
 
 ```text
