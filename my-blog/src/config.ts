@@ -8,7 +8,7 @@ export const profile = {
     ["文章", "articles/"],
     ["归档", "archive/"],
   ],
-  featured: ["python-iterator", "docker-image"],
+  featured: ["notes/Python/包与模块", "notes/工具/Docker"],
   giscus: {
     repo: "Trite-Jia/EasyBlog",
     repoId: "",

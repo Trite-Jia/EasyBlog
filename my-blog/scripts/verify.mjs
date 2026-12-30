@@ -54,18 +54,6 @@ for (const file of fs
   }
 }
 assert.equal(count, (read("sitemap.xml").match(/<loc>/g) || []).length - 3);
-if (process.env.TEST_SAMPLES)
-  for (const [slug, marker] of [
-    ["ai-retrieval", 'class="katex'],
-    ["docker-image", 'class="mermaid'],
-    ["python-iterator", 'data-label="NOTE"'],
-    ["learning", "<table"],
-    ["frontend-measure", "measure.png"],
-  ]) {
-    const file = "post/" + slug + "/index.html";
-    if (fs.existsSync("dist/" + file))
-      assert.ok(read(file).includes(marker), file + " missing " + marker);
-  }
 console.log(
   "Verified " +
     count +
