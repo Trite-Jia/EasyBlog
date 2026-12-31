@@ -1,3 +1,4 @@
+import { remember, history, record, undo, clearHistory } from "./undo.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
@@ -54,6 +55,7 @@ function walk(folder, fn, prefix = "") {
   }
 }
 function save(f, bytes) {
+  remember(f);
   fs.mkdirSync(path.dirname(f), { recursive: true });
   const temp = path.join(path.dirname(f), "." + randomUUID() + ".tmp");
   fs.writeFileSync(temp, bytes, { flag: "wx" });
@@ -427,6 +429,14 @@ function move(s, n, to) {
       }
     }
   }
+  if (n.folder) {
+    remember(disk(k));
+    remember(disk(to));
+  }
+  if (n.file) {
+    remember(disk(n.file));
+    remember(disk(dst));
+  }
   if (n.folder) fs.renameSync(disk(k), disk(to));
   try {
     if (n.file) fs.renameSync(disk(n.file), disk(dst));
@@ -539,6 +549,7 @@ function importFiles(s, q) {
 function recycle(k) {
   const file = disk(k);
   check(k && exists(file), "路径不存在");
+  remember(file);
   run(
     "powershell.exe",
     [
@@ -578,11 +589,21 @@ function main(q) {
   );
   const n = s.nodes.get(q.key);
   const state = s.state;
+  if (q.op === "undo") {
+    check(!state.blocked || state.blocked.includes("笔记以外"), state.info);
+    return undo(state.head, q.id);
+  }
+  return record(q, state?.head ?? git("rev-parse", "HEAD"), () =>
+    execute(q, s, n, state),
+  );
+}
+function execute(q, s, n, state) {
   switch (q.op) {
     case "scan":
     case "refresh":
       return {
         state,
+        undo: history(state.head),
         items: s.items,
         assets: s.assets,
         words: s.words,
@@ -615,6 +636,7 @@ function main(q) {
         "请检查名称或目标位置",
       );
       const f = disk(key);
+      remember(q.folder || md.test(f) ? f : f + ".md");
       if (q.folder) fs.mkdirSync(f);
       else {
         fs.writeFileSync(md.test(f) ? f : f + ".md", "", { flag: "wx" });
@@ -739,6 +761,7 @@ function main(q) {
           throw e;
         }
       }
+      clearHistory();
       const head = git("rev-parse", "HEAD");
       try {
         git("push", "origin", head + ":refs/heads/main");

@@ -20,6 +20,7 @@ test("isolated notebook: import, identity, order, assets, Git guards", (t) => {
       input: JSON.stringify({ op, ...args }),
       encoding: "utf8",
     });
+    assert.ok(r.stdout, JSON.stringify({ op, r }));
     const result = JSON.parse(r.stdout);
     assert.equal(!!result.error, fail, JSON.stringify(result.error));
     return result;
@@ -32,6 +33,7 @@ test("isolated notebook: import, identity, order, assets, Git guards", (t) => {
   git("init", "-qb", "main");
   git("config", "user.email", "example@example.invalid");
   git("config", "user.name", "Example");
+  put(".gitignore", ".easyblog/\n");
   put("my-blog/dummy", "");
   put("posts/工具/Docker/a.md", "![x](assets/sample.png)");
   put("posts/工具/Docker/b.md", '<img src="assets/sample.png">');
@@ -48,7 +50,53 @@ test("isolated notebook: import, identity, order, assets, Git guards", (t) => {
   git("commit", "-qm", "start");
   const first = git("rev-parse", "HEAD");
   git("update-ref", "refs/remotes/origin/main", first);
-  let s = send("scan");
+  const scan = () => send("scan");
+  const revert = (count) => {
+    const { undo } = scan();
+    assert.equal(undo.count, count);
+    send("undo", { id: undo.id });
+    assert.equal(scan().undo.count, count - 1);
+  };
+  // A user's pending change must be left intact after undoing our operations.
+  put("note-order.txt", "工具/Docker/a\n工具/Docker/b\n");
+  const original = fs.readFileSync(path.join(cwd, "note-order.txt"), "utf8");
+  send("type", { key: "工具", value: "专题" });
+  send("sort", { key: "工具/Docker/b", target: "工具/Docker/a" });
+  send("move", { key: "工具/Docker", parent: "", name: "Moved" });
+  const incoming = path.join(tmp, "incoming.md");
+  fs.writeFileSync(incoming, "replacement");
+  send("import", { key: "Moved/a", replace: true, files: [incoming] });
+  put("posts/Moved/incoming.md", "external edit");
+  assert.match(send("undo", { id: scan().undo.id }, true).error, /外部修改/);
+  assert.equal(
+    fs.readFileSync(path.join(cwd, "posts/Moved/incoming.md"), "utf8"),
+    "external edit",
+  );
+  put("posts/Moved/incoming.md", "replacement");
+  revert(4);
+  assert.equal(scan().items.find((x) => x.key === "Moved/a").id, "one");
+  revert(3);
+  revert(2);
+  revert(1);
+  assert.equal(
+    fs.readFileSync(path.join(cwd, "note-order.txt"), "utf8"),
+    original,
+  );
+  assert.equal(git("status", "--porcelain"), "?? note-order.txt");
+  fs.unlinkSync(path.join(cwd, "note-order.txt"));
+  send("create", { key: "", name: "empty", folder: true });
+  revert(1);
+  const batch = path.join(tmp, "batch");
+  fs.mkdirSync(batch);
+  fs.writeFileSync(path.join(batch, "first.md"), "first");
+  fs.writeFileSync(path.join(batch, "second.md"), "second");
+  const request = { key: "", files: [batch] };
+  const analysis = send("import", request);
+  assert.equal(scan().undo.count, 0);
+  send("import", { ...request, token: analysis.token });
+  revert(1);
+  assert.equal(git("status", "--porcelain"), "");
+  let s = scan();
   assert.equal(s.state.publish, true);
   assert.equal(s.state.commit, false);
   send("type", { key: "工具/Docker/a", value: "专题" });
@@ -75,13 +123,18 @@ test("isolated notebook: import, identity, order, assets, Git guards", (t) => {
   assert.equal(send("scan").state.publish, false);
   git("add", "-A");
   git("commit", "-qm", "rename");
+  assert.equal(scan().undo.count, 0);
   const get = () => articleDates(path.join(cwd, "my-blog"));
   const d = get()["posts/工具/Docker/renamed.md"];
   assert.equal(d.publishedId, first);
   assert.equal(d.modifiedId, first);
   const src = path.join(tmp, "update.md");
   fs.writeFileSync(src, "new ![x](assets/lost.png)");
-  const replaced = send("import", { files: [src], replace: true, key: "工具/Docker/renamed" });
+  const replaced = send("import", {
+    files: [src],
+    replace: true,
+    key: "工具/Docker/renamed",
+  });
   assert.equal(replaced.movedTo, "工具/Docker/update");
   s = send("scan");
   assert.equal(s.assets.filter((x) => x.missing).length, 1);
@@ -107,7 +160,11 @@ test("isolated notebook: import, identity, order, assets, Git guards", (t) => {
   git("switch", "-q", "-C", "main", first);
   assert.equal(send("scan").state.publish, false);
   assert.match(send("scan").state.info, /落后/);
-  const moved = send("move", {key:"工具/Docker", parent:"", name:"Docker新目录"});
+  const moved = send("move", {
+    key: "工具/Docker",
+    parent: "",
+    name: "Docker新目录",
+  });
   assert.equal(moved.movedTo, "Docker新目录");
-  assert.ok(send("scan").items.some(x=>x.key==="Docker新目录/a"));
+  assert.ok(send("scan").items.some((x) => x.key === "Docker新目录/a"));
 });

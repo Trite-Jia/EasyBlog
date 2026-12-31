@@ -39,13 +39,14 @@
 <Border DockPanel.Dock="Top" Background="#191D25" Padding="20,14">
 <DockPanel>
 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-<Button Content="刷新" Click="RefreshClick"/><Button Name="Commit" Background="#344563" Content="提交并推送" Click="CommitClick" IsEnabled="False"/><Button Name="Publish" Content="发布  ↗" Background="#265FCE" Click="PublishClick" IsEnabled="False"/>
+<Button Name="Undo" Content="撤销修改" Click="UndoClick" IsEnabled="False"/><Button Content="刷新" Click="RefreshClick"/><Button Name="Commit" Background="#344563" Content="提交并推送" Click="CommitClick" IsEnabled="False"/><Button Name="Publish" Content="发布  ↗" Background="#265FCE" Click="PublishClick" IsEnabled="False"/>
 </StackPanel>
 <Image Width="32" Height="32" Source="Brand.png" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,9,0"/><TextBlock VerticalAlignment="Center" FontSize="20" FontWeight="Bold">EasyBlog <Run Foreground="#9DACBF" FontWeight="Normal" FontSize="15"> Manager</Run></TextBlock>
 <TextBlock Name="GitInfo" Foreground="#A9C6F5" VerticalAlignment="Center" Margin="40,0,8,0" TextTrimming="CharacterEllipsis"/>
 </DockPanel></Border>
 <Border DockPanel.Dock="Bottom" Background="#1F2632" Padding="18,9"><DockPanel>
 <TextBlock Name="Deploy" DockPanel.Dock="Right" Foreground="#8BBAFF" Cursor="Hand" MouseLeftButtonUp="Visit" />
+<TextBlock Name="Changes" Foreground="#84CEFF" Margin="0,0,16,0"/>
 <TextBlock Name="Status" Foreground="#BAD2F4" TextTrimming="CharacterEllipsis" Text="正在读取笔记…" /></DockPanel></Border>
 <Border DockPanel.Dock="Left" Width="246" Background="#181C24" Padding="14,20,8,14">
 <DockPanel>
