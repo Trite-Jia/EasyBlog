@@ -1,0 +1,22 @@
+<Window x:Class="Manager.CommitDialog" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="提交并推送" Width="590" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" FontFamily="Microsoft YaHei UI"
+        FontSize="14" Background="#191D25" Foreground="#ECF0F8">
+  <StackPanel Margin="24">
+    <TextBlock Name="Summary" FontSize="18" FontWeight="SemiBold"/>
+    <TextBlock Name="Warning" Foreground="#FFBC70" TextWrapping="Wrap" Margin="0,10,0,0"/>
+    <ScrollViewer MaxHeight="145" Margin="0,14" Background="#12151B" Padding="12" VerticalScrollBarVisibility="Auto">
+      <TextBlock Name="Files" TextWrapping="Wrap" Foreground="#BAD2F4" LineHeight="23"/>
+    </ScrollViewer>
+    <Label Target="{Binding ElementName=Message}" Foreground="#ECF0F8" Padding="0,0,0,8">提交说明</Label>
+    <TextBox Name="Message" AcceptsReturn="True" TextWrapping="Wrap" Height="108" Padding="10,8"
+             VerticalScrollBarVisibility="Auto" Background="#12151B" Foreground="#ECF0F8"
+             BorderBrush="#507AC2" CaretBrush="White" SelectionBrush="#3869B5"/>
+    <TextBlock Margin="0,10,0,20" Foreground="#AAB7CC" TextWrapping="Wrap">检查通过后将所有待推提交同步到 main，网站不会自动发布。</TextBlock>
+    <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
+      <Button Content="取消" IsCancel="True"/>
+      <Button Name="Submit" Content="提交并推送" Background="#265FCE" Margin="0" Click="SubmitClick"/>
+    </StackPanel>
+  </StackPanel>
+</Window>

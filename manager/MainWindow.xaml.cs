@@ -59,6 +59,13 @@ public partial class MainWindow : Window
                     w.ShowStats(); w.ShowAssets(""); w.Browse("");
                     await w.Dispatcher.InvokeAsync(() => w.UpdateLayout(), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                     w.CheckDragGestures();
+                    var dialog = new CommitDialog(w, w.data.state, 0);
+                    if (!dialog.Submit.IsEnabled || !dialog.Message.Text.Contains("更新笔记")) throw new Exception("缺少默认提交说明");
+                    dialog.Message.Text = "  \r\n";
+                    if (dialog.Submit.IsEnabled) throw new Exception("不应允许空白提交说明");
+                    dialog.Message.Text = "新增笔记\r\n\r\n补充示例";
+                    if (!dialog.Submit.IsEnabled) throw new Exception("无法编辑提交说明");
+                    dialog.Close();
                     await w.CheckTreeState();
                     await w.CheckHoverExpansion();
                     var root = w.Tree.Items.Cast<TreeViewItem>().Single();
@@ -837,11 +844,17 @@ public partial class MainWindow : Window
     void Help(object s, RoutedEventArgs e) => MessageBox.Show(this, "拖入空白处或目录以增量导入。单个文件拖到文章上直接替换文件名与内容，保留身份。父文档可右键导入替换。\n\n内部拖到文件夹中间移动，拖到行上沿或下沿排序。点击左侧 posts 管理顶层笔记和类型，拖到 posts 可移回根目录。拖动时悬停右侧文件夹行中间约 0.7 秒可逐层进入，悬停「上级」约 0.7 秒返回一层，移开再悬停可继续返回。左侧目录也可临时展开。Esc 取消。\n\n双击名称打开，单击类型列选择分类、专题、章节或恢复自动判断或用记事本编辑，F2 重命名，Delete 移入系统回收站。外部改动后点刷新。\n\n撤销修改（Ctrl+Z）逐步恢复管理器操作，提交后清空。提交并推送会同步 main。点击发布才会运行 GitHub Actions。非 main、分离 HEAD、冲突、暂存或落后时请用 Git 处理。", "操作说明");
     void CommitClick(object s, RoutedEventArgs e)
     {
+        var state = data.state;
         var issues = data.assets.Count(a => a.status == "失效");
-        if (Confirm((issues > 0 ? $"注意：检测到 {issues} 个失效资源，请在资源管理中核对。\n" : "") + "检查并提交笔记改动，将全部待推提交同步到 main？网站不会自动发布。\n" + string.Join("\n", data.state.flags.Take(15).Select(x => x.Value + "  " + x.Key))))
+        string? message = null;
+        if (state.flags.Count > 0)
         {
-            Status.Text = "检查与构建中…"; _ = Change(new { op = "commit", head = data.state.head });
+            var dialog = new CommitDialog(this, state, issues);
+            if (dialog.ShowDialog() != true) return;
+            message = dialog.Message.Text.Trim();
         }
+        else if (!Confirm($"将已有的 {state.ahead} 个提交推送到 main？不会创建新提交或发布网站。")) return;
+        _ = Change(new { op = "commit", state.head, message });
     }
     const string Workflow = "https://github.com/Trite-Jia/EasyBlog/actions/workflows/pages.yml";
     const string Api = "https://api.github.com/repos/Trite-Jia/EasyBlog/actions";

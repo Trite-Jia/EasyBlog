@@ -719,6 +719,9 @@ function execute(q, s, n, state) {
         "仓库状态已改变，请刷新后重新提交",
       );
       const changed = Object.keys(state.flags).length > 0;
+      check(changed === (q.message != null), "待提交状态已变化，请刷新后重试");
+      const message = changed ? q.message.trim().replaceAll("\r\n", "\n") : "";
+      check(!changed || message, "提交说明不能为空");
       if (changed) persist(s);
       const version = () =>
         hash(
@@ -747,14 +750,21 @@ function execute(q, s, n, state) {
         const files = Object.keys(now.flags);
         git("--literal-pathspecs", "add", "-A", "--", ...files);
         try {
-          git(
-            "--literal-pathspecs",
-            "commit",
-            "--only",
-            "-m",
-            "更新笔记与目录（" + files.length + " 个文件）",
-            "--",
-            ...files,
+          run(
+            "git",
+            [
+              "--literal-pathspecs",
+              "commit",
+              "--only",
+              "-F",
+              "-",
+              "--",
+              ...files,
+            ],
+            {
+              stdio: ["pipe", "pipe", "pipe"],
+              input: message,
+            },
           );
         } catch (e) {
           git("--literal-pathspecs", "restore", "--staged", "--", ...files);

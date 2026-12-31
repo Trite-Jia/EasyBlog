@@ -168,3 +168,58 @@ test("isolated notebook: import, identity, order, assets, Git guards", (t) => {
   assert.equal(moved.movedTo, "Docker新目录");
   assert.ok(send("scan").items.some((x) => x.key === "Docker新目录/a"));
 });
+
+test(
+  "管理器提交说明和仅推送重试",
+  { skip: process.platform !== "win32" },
+  (t) => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "easyblog-message-"));
+    t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+    const cwd = path.join(tmp, "work");
+    const remote = path.join(tmp, "remote.git");
+    const git = (...args) =>
+      execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+    const put = (name, body) => {
+      const file = path.join(cwd, name);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, body);
+    };
+    put(".gitignore", ".easyblog/\n");
+    put("posts/测试.md", "初稿");
+    // Only Git is under test. Stand in for the Windows build tools in the fixture.
+    for (const name of ["astro", "pagefind"])
+      put("my-blog/node_modules/.bin/" + name + ".cmd", "@exit /b 0\r\n");
+    for (const name of ["verify", "legacy-links"])
+      put("my-blog/scripts/" + name + ".mjs", "");
+    git("init", "-qb", "main");
+    git("config", "user.email", "test@example.invalid");
+    git("config", "user.name", "Test");
+    git("add", "-A");
+    git("commit", "-qm", "initial");
+    git("init", "--bare", "-q", "-b", "main", remote);
+    git("remote", "add", "origin", remote);
+    git("push", "-q", "origin", "main");
+    const commit = (message) =>
+      JSON.parse(
+        spawnSync(process.execPath, [engine], {
+          cwd,
+          encoding: "utf8",
+          input: JSON.stringify({
+            op: "commit",
+            head: git("rev-parse", "HEAD"),
+            message,
+          }),
+        }).stdout,
+      );
+    put("posts/测试.md", "修改");
+    assert.match(commit(" \r\n ").error, /不能为空/);
+    assert.match(commit(null).error, /状态已变化/);
+    const message = '补充 "示例" & 命令\n\n说明第二段的用法';
+    assert.ok(commit(message.replaceAll("\n", "\r\n")).sha);
+    assert.equal(git("--git-dir", remote, "log", "-1", "--format=%B"), message);
+    git("commit", "--allow-empty", "-qm", "pending");
+    const head = git("rev-parse", "HEAD");
+    assert.equal(commit(null).sha, head);
+    assert.equal(git("--git-dir", remote, "rev-parse", "HEAD"), head);
+  },
+);
