@@ -47,12 +47,16 @@ async function search() {
   }
   results.textContent = "正在查找…";
   try {
-    let hits: { url: string; meta: { title: string }; excerpt: string }[];
+    let hits: {
+      url: string;
+      meta: { title: string; trail: string };
+      excerpt: string;
+    }[];
     if (import.meta.env.DEV) {
       docs ??= await fetch(base + "search.json").then((r) => r.json());
       hits = docs
         .filter((p) =>
-          (p.title + p.body).toLowerCase().includes(q.toLowerCase()),
+          (p.trail + p.title + p.body).toLowerCase().includes(q.toLowerCase()),
         )
         .map((p) => ({ url: p.href, meta: p, excerpt: p.summary }));
     } else {
@@ -74,7 +78,10 @@ async function search() {
       a.href = h.url;
       b.textContent = h.meta.title;
       s.textContent = h.excerpt.replace(/<\/?mark>/g, "");
-      a.append(b, s);
+      const trail = document.createElement("small");
+      trail.className = "trail";
+      trail.textContent = h.meta.trail;
+      a.append(b, trail, s);
       results.append(a);
     }
   } catch {

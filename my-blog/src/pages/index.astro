@@ -3,7 +3,7 @@ import Layout from "../components/Layout.astro";
 import Diagram from "../components/Diagram.astro";
 import Rows from "../components/Rows.astro";
 import { profile, url } from "../config";
-import { featured, posts } from "../lib/posts";
+import { featured, posts, topics, localTime } from "../lib/posts";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -56,7 +56,7 @@ import {
               <Diagram docker={i % 2} />
               <div class="feature-tag">
                 {i % 2 ? <Box size={16} /> : <Layers size={16} />}
-                {p.category}
+                {p.trail}
               </div>
               <h3>
                 {p.title.split(/(?=与)/).map((part) => (
@@ -64,11 +64,40 @@ import {
                 ))}
               </h3>
               <div class="meta">
-                {p.date}
-                <i /> <Clock3 size={13} />
-                {p.minutes} 分钟
+                {localTime(p.updated).slice(0, 10)}
+                <i />{" "}
+                {p.minutes ? (
+                  <>
+                    <Clock3 size={13} />
+                    {p.minutes} 分钟
+                  </>
+                ) : (
+                  "学习目录"
+                )}
               </div>
               <ArrowUpRight size={17} class="go" />
+            </a>
+          ))}
+        </div>
+      </section>
+    )}
+    {topics.length > 0 && (
+      <section class="recent">
+        <h2 class="section-title">
+          <Layers />
+          最近更新的专题
+        </h2>
+        <div class="topic-list">
+          {topics.slice(0, 6).map((topic) => (
+            <a href={topic.href}>
+              <div>
+                <strong>{topic.title}</strong>
+                <small class="trail">{topic.trail}</small>
+              </div>
+              <small>{topic.count} 篇</small>
+              <time title={localTime(topic.updated)}>
+                {localTime(topic.updated).slice(0, 10)}
+              </time>
             </a>
           ))}
         </div>

@@ -9,19 +9,27 @@ const { items, full = false } = Astro.props as {
 
 <div class:list={["rows", { full }]}>
   {items.map((p) => (
-    <a href={p.href} data-cat={p.category} data-tags={JSON.stringify(p.tags)}>
+    <a
+      href={p.href}
+      data-cat={p.category}
+      data-topics={JSON.stringify(p.topicIds)}
+    >
       <time>{p.date}</time>
       <div>
         <h3>{p.title}</h3>
+        {p.parents.length > 1 && <small class="trail">{p.trail}</small>}
         {full && (
           <>
             <p>{p.summary}</p>
             <small class="flex flex-wrap items-center gap-3">
-              <Clock3 size={14} />
-              {p.minutes} 分钟
-              {p.tags.map((t) => (
-                <span>#{t}</span>
-              ))}
+              {p.minutes ? (
+                <>
+                  <Clock3 size={14} />
+                  {p.minutes} 分钟
+                </>
+              ) : (
+                "学习目录"
+              )}
             </small>
           </>
         )}

@@ -2,10 +2,9 @@
 import Layout from "../../components/Layout.astro";
 import Rows from "../../components/Rows.astro";
 import Tree from "../../components/Tree.astro";
-import { posts } from "../../lib/posts";
+import { posts, topics } from "../../lib/posts";
 import { Search, ChevronLeft, ChevronRight } from "@lucide/astro";
 const cats = [...new Set(posts.map((p) => p.category))];
-const tags = [...new Set(posts.flatMap((p) => p.tags))];
 ---
 
 <Layout title="文章">
@@ -19,10 +18,12 @@ const tags = [...new Set(posts.flatMap((p) => p.tags))];
           <option>{c}</option>
         ))}
       </select>
-      <select aria-label="按标签筛选" id="tags">
-        <option value="">全部标签</option>
-        {tags.map((c) => (
-          <option>{c}</option>
+      <select aria-label="按专题筛选" id="topic">
+        <option value="">全部专题</option>
+        {topics.map((c) => (
+          <option value={c.id} data-category={c.category}>
+            {c.trail} › {c.title}
+          </option>
         ))}
       </select>
       <button data-search>
@@ -51,18 +52,26 @@ const tags = [...new Set(posts.flatMap((p) => p.tags))];
 </Layout>
 <script>
   const cat = document.querySelector<HTMLSelectElement>("#category")!,
-    tags = document.querySelector<HTMLSelectElement>("#tags")!;
+    topic = document.querySelector<HTMLSelectElement>("#topic")!;
   const rows = [...document.querySelectorAll<HTMLElement>(".rows a")];
   const prev = document.querySelector<HTMLButtonElement>("#prev")!,
     next = document.querySelector<HTMLButtonElement>("#next")!;
   const query = new URLSearchParams(location.search);
   cat.value = query.get("category") || "";
-  tags.value = query.get("tag") || "";
+  topic.value = query.get("topic") || "";
   function page(n: number) {
+    for (const option of topic.options) {
+      option.hidden = !!(
+        option.value &&
+        cat.value &&
+        option.dataset.category !== cat.value
+      );
+      if (option.selected && option.hidden) topic.value = "";
+    }
     const matches = rows.filter(
       (r) =>
         (!cat.value || r.dataset.cat === cat.value) &&
-        (!tags.value || JSON.parse(r.dataset.tags!).includes(tags.value)),
+        (!topic.value || JSON.parse(r.dataset.topics!).includes(topic.value)),
     );
     const max = Math.ceil(matches.length / 8) || 1;
     n = Math.min(max, Math.max(1, Math.floor(n) || 1));
@@ -83,10 +92,10 @@ const tags = [...new Set(posts.flatMap((p) => p.tags))];
     };
     const q = new URLSearchParams();
     if (cat.value) q.set("category", cat.value);
-    if (tags.value) q.set("tag", tags.value);
+    if (topic.value) q.set("topic", topic.value);
     if (n > 1) q.set("page", String(n));
     history.replaceState(null, "", location.pathname + (q.size ? "?" + q : ""));
   }
-  cat.onchange = tags.onchange = () => page(1);
+  cat.onchange = topic.onchange = () => page(1);
   page(Number(query.get("page")));
 </script>

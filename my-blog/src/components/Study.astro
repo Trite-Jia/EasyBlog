@@ -1,0 +1,129 @@
+---
+import { outline } from "../lib/render";
+import { localTime, type Post } from "../lib/posts";
+import { BookOpen, ChevronRight } from "@lucide/astro";
+const { page } = Astro.props as { page: Post };
+const items = await Promise.all(
+  page.children.map(async (p) => {
+    const headings = await outline(p);
+    const first = Math.min(...headings.map((h) => h.depth));
+    return { p, headings, first };
+  }),
+);
+---
+
+<section class="study" data-pagefind-ignore>
+  <h2>
+    <BookOpen size={21} />
+    学习目录 <small>{items.length} 项</small>
+  </h2>
+  {items.map(({ p, headings, first }, i) => (
+    <div class="unit">
+      <a class="lesson" href={p.href}>
+        <span>{String(i + 1).padStart(2, "0")}</span>
+        {p.title}
+        <ChevronRight size={16} />
+      </a>
+      <small>更新于 {localTime(p.updated)}</small>
+      {p.children.length > 0 && (
+        <div class="subunits">
+          {p.children.map((child) => (
+            <a href={child.href}>{child.title}</a>
+          ))}
+        </div>
+      )}
+      {headings.length > 0 && (
+        <ul>
+          {headings.map((h) => (
+            <li
+              style={{
+                paddingInlineStart: Math.min(4, h.depth - first) * 14 + "px",
+              }}
+            >
+              <a href={p.href + "#" + encodeURIComponent(h.slug)}>{h.text}</a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  ))}
+</section>
+<style>
+  .study {
+    margin: 40px 0 24px;
+    overflow-wrap: anywhere;
+  }
+  h2,
+  .lesson,
+  .subunits {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  h2 {
+    font-size: 22px;
+    margin-bottom: 16px;
+  }
+  h2 :global(svg),
+  .lesson span {
+    color: var(--accent);
+  }
+  h2 small {
+    margin-left: auto;
+    font-weight: 400;
+  }
+  .unit {
+    border-top: 1px solid var(--line);
+    padding: 20px 0;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 10px;
+  }
+  .lesson {
+    font-size: 18px;
+    font-weight: 650;
+    width: fit-content;
+  }
+  .lesson span {
+    font: 15px var(--mono);
+  }
+  .lesson :global(svg) {
+    color: var(--muted);
+    flex: none;
+  }
+  ul,
+  .subunits {
+    grid-column: 1/-1;
+    margin-left: 29px;
+  }
+  ul {
+    border-left: 1px solid var(--line);
+    padding-left: 14px;
+    color: var(--muted);
+    font-size: 15px;
+  }
+  li a {
+    display: inline-block;
+    padding: 4px 0;
+  }
+  .subunits {
+    flex-wrap: wrap;
+    font-size: 14px;
+    color: var(--accent);
+  }
+  .subunits a {
+    padding: 4px 10px;
+    background: var(--wash);
+    border-radius: 5px;
+  }
+  @media (max-width: 740px) {
+    .unit {
+      grid-template-columns: 1fr;
+    }
+    .unit small {
+      margin-left: 29px;
+      font-size: 12px;
+    }
+  }
+</style>

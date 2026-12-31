@@ -249,13 +249,18 @@ kbd {
   letter-spacing: 2px;
   gap: 12px;
 }
-.eyebrow, .intro h1 span, nav a[aria-current] {
+.eyebrow,
+.intro h1 span,
+nav a[aria-current] {
   color: var(--green);
 }
-.intro-links a:last-child svg, footer a svg, .lucide-rss {
+.intro-links a:last-child svg,
+footer a svg,
+.lucide-rss {
   color: var(--orange);
 }
-#theme svg:first-child, .section-title .lucide-bookmark {
+#theme svg:first-child,
+.section-title .lucide-bookmark {
   color: var(--gold);
 }
 #theme svg:nth-child(2) {
@@ -441,11 +446,22 @@ time {
 .rows a > svg {
   color: var(--muted);
 }
-[data-cat="Python"] { --category: var(--purple); }
-[data-cat="人工智能"] { --category: var(--pink); }
-[data-cat="Linux"] { --category: var(--gold); }
-[data-cat="前端开发"], [data-cat="工具"] { --category: var(--orange); }
-[data-cat="个人成长"] { --category: var(--green); }
+[data-cat="Python"] {
+  --category: var(--purple);
+}
+[data-cat="人工智能"] {
+  --category: var(--pink);
+}
+[data-cat="Linux"] {
+  --category: var(--gold);
+}
+[data-cat="前端开发"],
+[data-cat="工具"] {
+  --category: var(--orange);
+}
+[data-cat="个人成长"] {
+  --category: var(--green);
+}
 .cat {
   font-size: 12px;
   color: var(--category, var(--accent));
@@ -793,5 +809,48 @@ dialog::backdrop {
     animation: none !important;
     transition: none !important;
     scroll-behavior: auto !important;
+  }
+}
+.trail,
+#results .trail {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+#results .trail {
+  color: var(--accent);
+  margin-bottom: 4px;
+}
+.topic-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 36px;
+  margin-top: 16px;
+}
+.topic-list a {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  border-top: 1px solid var(--line);
+  padding: 16px 0;
+}
+.topic-list a > div {
+  margin-right: auto;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.topic-list a > small,
+.topic-list time {
+  white-space: nowrap;
+  font-size: 12px;
+}
+.topic-list a > small {
+  color: var(--accent);
+}
+@media (max-width: 900px) {
+  .topic-list {
+    grid-template-columns: 1fr;
   }
 }

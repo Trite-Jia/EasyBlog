@@ -1,18 +1,20 @@
 ---
 import Layout from "../../components/Layout.astro";
+import Study from "../../components/Study.astro";
 import Tree from "../../components/Tree.astro";
 import { readingOrder } from "../../lib/tree";
-import { posts, localTime } from "../../lib/posts";
+import { pages, posts, localTime } from "../../lib/posts";
 import { render } from "../../lib/render";
 import { url, profile } from "../../config";
 import { ArrowLeft, Clock3, CalendarDays, List, Link } from "@lucide/astro";
 import "katex/dist/katex.min.css";
 import "../../reading.css";
 export function getStaticPaths() {
-  return posts.map((p, index) => ({ params: { id: p.id }, props: { index } }));
+  return pages.map((p, index) => ({ params: { id: p.id }, props: { index } }));
 }
 const { index } = Astro.props;
-const p = posts[index];
+const p = pages[index];
+const group = p.children.length > 0;
 const reading = readingOrder(p);
 const component: any = await p.component?.();
 const Content = component?.Content;
@@ -21,7 +23,8 @@ const related = posts
   .filter(
     (x) =>
       x !== p &&
-      (x.category === p.category || x.tags.some((t) => p.tags.includes(t))),
+      (x.category === p.category ||
+        x.topicIds.some((id) => p.topicIds.includes(id))),
   )
   .slice(0, 3);
 const links = related.length
@@ -30,7 +33,7 @@ const links = related.length
 const g = profile.giscus;
 ---
 
-<Layout title={p.title} article description={p.summary}>
+<Layout title={p.title + " · " + p.trail} article description={p.summary}>
   <div class="reader wrap">
     <details class="reading-tree" data-pagefind-ignore>
       <summary>
@@ -45,33 +48,57 @@ const g = profile.giscus;
       </div>
     </details>
     <article data-pagefind-body>
-      <a class="back" href={url("articles/")} data-pagefind-ignore>
-        <ArrowLeft size={15} />
-        全部文章
-      </a>
+      <div class="crumbs">
+        <a class="back" href={url("articles/")} data-pagefind-ignore>
+          <ArrowLeft size={15} />
+          全部文章
+        </a>
+        <span>›</span>
+        <span data-pagefind-meta="trail">
+          {p.parents.length
+            ? p.parents.map((parent, i) => (
+                <>
+                  {i > 0 && <span> › </span>}
+                  <a href={parent.href}>{parent.title}</a>
+                </>
+              ))
+            : p.trail}
+        </span>
+      </div>
       <h1 data-pagefind-meta="title">{p.title}</h1>
       <div class="meta" data-pagefind-ignore>
         <a href={url("articles/?category=" + encodeURIComponent(p.category))}>
           {p.category}
         </a>
         <i />
-        <CalendarDays size={15} />
-        <time datetime={new Date(p.published).toISOString()}>发布于 {localTime(p.published)}</time>
-        <i />
-        <Clock3 size={15} />
-        {p.minutes} 分钟
+        {!p.virtual && (
+          <>
+            <CalendarDays size={15} />
+            <time datetime={new Date(p.published).toISOString()}>
+              发布于 {localTime(p.published)}
+            </time>
+          </>
+        )}
+        {p.minutes > 0 && (
+          <>
+            <Clock3 size={15} />
+            {p.minutes} 分钟
+          </>
+        )}
+        {group && <span>含 {p.count - (p.virtual ? 0 : 1)} 篇子文档</span>}
       </div>
       <div class="prose">
         {Content ? <Content /> : <Fragment set:html={html} />}
       </div>
-      <div class="flex flex-wrap gap-4 tags" data-pagefind-ignore>
-        {p.tags.map((t) => (
-          <a href={url("articles/?tag=" + encodeURIComponent(t))}>#{t}</a>
-        ))}
-      </div>
+      {group && <Study page={p} />}
       <div class="modified" data-pagefind-ignore>
         <Clock3 size={14} />
-        <time datetime={new Date(p.stamp).toISOString()}>最后修改于 {localTime(p.stamp)}</time>
+        <time datetime={new Date(p.updated).toISOString()}>
+          {group ? "含子文档，最后更新于" : "最后修改于"} {localTime(p.updated)}
+        </time>
+        {group && !p.virtual && p.updated > p.stamp && (
+          <span>本文修改于 {localTime(p.stamp)}</span>
+        )}
       </div>
     </article>
     <div class="adjacent">
@@ -80,6 +107,7 @@ const g = profile.giscus;
           <a href={x.href}>
             <small>{i ? "下一篇 →" : "← 上一篇"}</small>
             {x.title}
+            <small>{x.trail}</small>
           </a>
         ) : (
           <span />
@@ -89,14 +117,18 @@ const g = profile.giscus;
     <section class="related">
       <h2>{related.length ? "相关文章" : "继续阅读"}</h2>
       {links.map((x) => (
-        <a href={x.href}>{x.title}</a>
+        <a href={x.href}>
+          {x.title} <small>{x.trail}</small>
+        </a>
       ))}
     </section>
     {g.repoId && g.categoryId && (
       <div id="comments" data-options={JSON.stringify(g)}></div>
     )}
   </div>
-  <template id="heading-icon"><Link size={18} aria-hidden="true" /></template>
+  <template id="heading-icon">
+    <Link size={18} aria-hidden="true" />
+  </template>
   <div id="heading-status" role="status"></div>
   <template id="copy">
     <svg

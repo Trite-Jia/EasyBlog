@@ -41,7 +41,10 @@ const md = new MarkdownIt({ html: false })
 md.core.ruler.before("inline", "siyuan-indent", (state) => {
   for (const token of state.tokens) {
     if (token.type === "inline") {
-      token.content = token.content.replace(/^[\t \u00a0\u200b]*\u3000+[\u3000 \t]*/gm, "");
+      token.content = token.content.replace(
+        /^[\t \u00a0\u200b]*\u3000+[\u3000 \t]*/gm,
+        "",
+      );
     }
   }
 });
@@ -73,17 +76,41 @@ for (const p of posts)
   ))
     asset(p, m[1]);
 
+function parse(source: string) {
+  const tokens = md.parse(source, {});
+  const headings: { slug: string; text: string; depth: number }[] = [];
+  for (const [i, token] of tokens.entries()) {
+    if (token.type !== "heading_open") continue;
+    const slug = "section-" + (headings.length + 1);
+    token.attrSet("id", slug);
+    const inline = tokens[i + 1];
+    const text =
+      inline.children
+        ?.map((t) => t.content)
+        .join("")
+        .replace(/<\/?[^>]+>/g, "")
+        .trim() || inline.content;
+    headings.push({ slug, text, depth: Number(token.tag[1]) });
+  }
+  return { tokens, headings };
+}
+export async function outline(post: Post) {
+  if (post.component) {
+    const mod = (await post.component()) as {
+      getHeadings: () => { slug: string; text: string; depth: number }[];
+    };
+    return mod.getHeadings();
+  }
+  return parse(post.source).headings;
+}
+
 export async function render(p: Post) {
   const high = await shiki;
-  let heading = 0;
-  const tokens = md.parse(p.source, {});
+  const { tokens } = parse(p.source);
   let inTable = false;
   for (const [i, t] of tokens.entries()) {
     if (t.type === "table_open") inTable = true;
     if (t.type === "table_close") inTable = false;
-    if (t.type === "heading_open") {
-      t.attrSet("id", "section-" + ++heading);
-    }
     if (t.type === "fence") {
       const label = t.info.trim().split(/\s/)[0] || "text";
       const lang =

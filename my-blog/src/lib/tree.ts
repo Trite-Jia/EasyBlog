@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { posts, type Post } from "./posts";
+import { pages, type Post } from "./posts";
 
 export type Branch = {
   key: string;
@@ -24,7 +24,7 @@ if (fs.existsSync(manifest)) {
 function buildTree(notes: boolean) {
   const roots: Branch[] = [];
   const sequence: Post[] = [];
-  for (const post of posts) {
+  for (const post of pages) {
     if (post.id.startsWith("notes/") !== notes) continue;
     const parts = (notes ? post.id.slice(6) : post.id).split("/");
     let level = roots;
@@ -39,7 +39,7 @@ function buildTree(notes: boolean) {
       level = node.children;
     }
   }
-  // 同一棵树同时决定视觉顺序和上下篇，纯分组不占用阅读位置。
+  // 同一棵树同时决定视觉顺序和上下篇，目录页也能按顺序进入子文档。
   function visit(level: Branch[]) {
     level.sort(
       (a, b) =>
@@ -47,8 +47,12 @@ function buildTree(notes: boolean) {
         a.name.localeCompare(b.name, "zh-CN", { numeric: true }),
     );
     for (const node of level) {
-      if (node.post) sequence.push(node.post);
+      if (node.post) {
+        sequence.push(node.post);
+      }
       visit(node.children);
+      if (node.post)
+        node.post.children = node.children.map((child) => child.post!);
     }
   }
   visit(roots);

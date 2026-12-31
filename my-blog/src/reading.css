@@ -346,7 +346,8 @@
   color: var(--muted);
   margin-bottom: 24px;
 }
-.meta time, .modified time {
+.meta time,
+.modified time {
   font: inherit;
   font-size: 13px;
   font-variant-numeric: tabular-nums;
@@ -405,4 +406,24 @@
   .prose code {
     font-size: 14px;
   }
+}
+.crumbs,
+.modified {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-block: 22px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.crumbs {
+  margin-top: 0;
+  font-size: 14px;
+}
+.crumbs span span {
+  margin-inline: 5px;
+}
+.crumbs a:hover {
+  color: var(--accent);
 }

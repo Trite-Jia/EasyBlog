@@ -1,9 +1,9 @@
 import { absolute } from "../config";
-import { posts } from "../lib/posts";
+import { pages } from "../lib/posts";
 export const GET = () =>
   new Response(
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
-      ["", "archive/", "articles/", ...posts.map((p) => "post/" + p.id + "/")]
+      ["", "archive/", "articles/", ...pages.map((p) => "post/" + p.id + "/")]
         .map(
           (s) =>
             "<url><loc>" +

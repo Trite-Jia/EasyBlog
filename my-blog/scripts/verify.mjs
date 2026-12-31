@@ -22,6 +22,11 @@ for (const file of fs
   const html = read(file);
   if (html.includes("data-pagefind-body")) {
     count++;
+    const study = html.split('class="study"')[1]?.split("</section>")[0] || "";
+    for (const [, href, anchor] of study.matchAll(/href="([^"#]+)#([^"]+)"/g)) {
+      const target = decodeURIComponent(href.slice(base.length)).replaceAll("&amp;", "&");
+      assert.ok(read(target + "index.html").includes('id="' + decodeURIComponent(anchor) + '"'), file + " → " + href + "#" + anchor);
+    }
     const tree = html.split('class="reading-tree"')[1]?.split("<article")[0];
     assert.ok(tree, file + " missing reading tree");
     const entries = [...tree.matchAll(/<a href="([^"]+)"([^>]*)>/g)];
@@ -57,6 +62,6 @@ assert.equal(count, (read("sitemap.xml").match(/<loc>/g) || []).length - 3);
 console.log(
   "Verified " +
     count +
-    " posts, assets, internal links and feeds under " +
+    " reading pages, assets, internal links and feeds under " +
     base,
 );

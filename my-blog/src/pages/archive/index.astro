@@ -25,7 +25,10 @@ const years = [...new Set(posts.map((p) => p.date.slice(0, 4)))];
                 .map((p) => (
                   <a href={p.href}>
                     <time>{p.date.slice(5)}</time>
-                    {p.title}
+                    <span>
+                      {p.title}
+                      <small class="trail">{p.trail}</small>
+                    </span>
                   </a>
                 ))}
             </div>
