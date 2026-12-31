@@ -63,7 +63,25 @@ const writing = buildTree(false);
 
 export function readingOrder(post: Post) {
   const isNote = post.id.startsWith("notes/");
-  const { roots, sequence } = isNote ? notes : writing;
+  const all = isNote ? notes : writing;
+  const scope = post.topicIds.at(-1) || post.parents[0]?.id || post.id;
+  let roots = all.roots;
+  const parts = scope.split("/").slice(isNote ? 1 : 0);
+  if (
+    (isNote && (post.parents.length || post.children.length)) ||
+    post.topicIds.length
+  ) {
+    for (const [i, name] of parts.entries()) {
+      const node = roots.find((n) => n.name === name)!;
+      roots = i === parts.length - 1 ? [node] : node.children;
+    }
+  }
+  const sequence =
+    roots === all.roots
+      ? all.sequence
+      : all.sequence.filter(
+          (x) => x.id === scope || x.id.startsWith(scope + "/"),
+        );
   const position = sequence.findIndex((p) => p.id === post.id);
   return {
     roots,

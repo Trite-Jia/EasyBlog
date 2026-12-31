@@ -15,12 +15,15 @@ const items = await Promise.all(
 <section class="study" data-pagefind-ignore>
   <h2>
     <BookOpen size={21} />
-    学习目录 <small>{items.length} 项</small>
+    {page.kind === "分类" ? "分类索引" : "学习目录"}{" "}
+    <small>{items.length} 项</small>
   </h2>
   {items.map(({ p, headings, first }, i) => (
     <div class="unit">
       <a class="lesson" href={p.href}>
-        <span>{String(i + 1).padStart(2, "0")}</span>
+        <span>
+          {page.kind === "分类" ? p.kind : String(i + 1).padStart(2, "0")}
+        </span>
         {p.title}
         <ChevronRight size={16} />
       </a>

@@ -1,0 +1,417 @@
+using System.Diagnostics;
+using System.IO;
+using System.Net.Http;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using Microsoft.Win32;
+using Microsoft.VisualBasic;
+
+namespace Manager;
+
+public record Item(string key, string name, string type = "", string status = "", string file = "", bool folder = false, bool custom = false, string size = "", string published = "", string modified = "", int words = 0, string id = "", bool duplicate = false, int count = 0, string detail = "", long length = 0)
+{
+    public string Parent => key.Contains('/') ? key[..key.LastIndexOf('/')] : "";
+    public string Label => (folder ? "▸  " : "") + name;
+    public string Kind => type + (custom ? " *" : "");
+    public string Mark => status + (duplicate ? " · 重复" : "");
+}
+public record Git(string head, string info, Dictionary<string, string> flags, bool commit, bool push);
+public record Snapshot(Git state, Item[] items, Item[] assets, int words, string total);
+public partial class MainWindow : Window
+{
+    static readonly string Root = FindRoot();
+    static string FindRoot()
+    {
+        for (DirectoryInfo? d = new(AppContext.BaseDirectory); d != null; d = d.Parent)
+            if (File.Exists(Path.Combine(d.FullName, "manager", "engine.mjs"))) return d.FullName;
+        return Environment.CurrentDirectory;
+    }
+    [STAThread]
+    public static void Main(string[] args)
+    {
+        var app = new Application();
+        var w = new MainWindow();
+        if (args.Contains("--test"))
+        {
+            w.Loaded += async (_, _) =>
+            {
+                try
+                {
+                    await w.Refresh(false);
+                    w.ShowStats(); w.ShowAssets(""); w.Browse("");
+                    await w.Dispatcher.InvokeAsync(() => w.UpdateLayout(), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                    var image = new System.Windows.Media.Imaging.RenderTargetBitmap((int)w.ActualWidth, (int)w.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+                    image.Render((Visual)w.Content);
+                    var png = new System.Windows.Media.Imaging.PngBitmapEncoder(); png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));
+                    using (var output = File.Create(Path.Combine(Root, "manager", "obj", "smoke.png"))) png.Save(output);
+                    File.WriteAllText(Path.Combine(Root, "manager", "obj", "smoke.txt"), $"{w.data.items.Length} nodes {w.data.assets.Length} resources {w.Table.Items.Count} roots");
+                    app.Shutdown(0);
+                }
+                catch (Exception e) { File.WriteAllText(Path.Combine(Root, "manager", "obj", "smoke.txt"), e.ToString()); app.Shutdown(1); }
+            };
+            w.ShowInTaskbar = false; w.Opacity = 0;
+        }
+        else w.Loaded += async (_, _) => await w.Do(() => w.Refresh(true));
+        app.Run(w);
+    }
+    Snapshot data = null!;
+    string current = "", mode = "notes", filter = "", url = "";
+    bool busy, building;
+    Item? Selected => Table.SelectedItem as Item;
+    static Brush ColorOf(string c) => (Brush)new BrushConverter().ConvertFromString(c)!;
+    static string FileAt(string k) => Path.Combine(Root, "posts", k.Replace('/', '\\'));
+    static string Join(string k, string name) => k == "" ? name : k + "/" + name;
+    static void Open(string file, string arg = "")
+    {
+        var p = new ProcessStartInfo(file) { UseShellExecute = true };
+        if (arg != "") p.ArgumentList.Add(arg);
+        Process.Start(p);
+    }
+    public MainWindow()
+    {
+        InitializeComponent();
+        foreach (var el in new Control[] { Tree, Table, Home })
+        {
+            el.PreviewDragOver += Over; el.PreviewDrop += DropIt;
+            el.PreviewDragLeave += (_, _) => ClearDrag();
+            el.PreviewMouseLeftButtonDown += StartDrag; el.PreviewMouseMove += Drag;
+        }
+        Tree.PreviewMouseLeftButtonUp += (_, e) => { if (!busy && Ancestor<TreeViewItem>(e.OriginalSource)?.Tag is Item n && mode != "notes") Browse(n.key); };
+        var previousBranch = "";
+        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        string Head()
+        {
+            try { return File.ReadAllText(Path.Combine(Root, ".git", "HEAD")) + File.GetLastWriteTimeUtc(Path.Combine(Root, ".git", "refs", "heads", "main")).Ticks; } catch { return ""; }
+        }
+        previousBranch = Head();
+        timer.Tick += async (_, _) =>
+        {
+            if (busy || data == null) return;
+            var h = Head(); if (h != previousBranch) { previousBranch = h; await Do(() => Refresh(false)); }
+        };
+        timer.Start();
+        Table.PreviewMouseRightButtonDown += (_, e) => { if (Ancestor<DataGridRow>(e.OriginalSource)?.Item is Item n) Table.SelectedItem = n; };
+
+    }
+    async Task<JsonObject> Call(object payload)
+    {
+        var p = new ProcessStartInfo("node", "manager/engine.mjs") { WorkingDirectory = Root, UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, StandardInputEncoding = new UTF8Encoding(false), StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8 };
+        using var job = Process.Start(p)!;
+        var output = job.StandardOutput.ReadToEndAsync(); var errors = job.StandardError.ReadToEndAsync();
+        await job.StandardInput.WriteAsync(JsonSerializer.Serialize(payload)); job.StandardInput.Close();
+        await job.WaitForExitAsync();
+        var value = await output;
+        if (value == "") throw new Exception(await errors);
+        var r = JsonNode.Parse(value)!.AsObject();
+        if (r["error"] != null) throw new Exception(r["error"]!.ToString());
+        return r;
+    }
+    async Task Do(Func<Task> fn)
+    {
+        if (busy) return;
+        busy = true; Commit.IsEnabled = Push.IsEnabled = false;
+        Tools.IsEnabled = Tree.IsEnabled = Table.IsEnabled = false;
+        try { await fn(); }
+        catch (Exception e)
+        {
+            Status.Text = "操作未完成，请刷新"; MessageBox.Show(this, e.Message, "EasyBlog", MessageBoxButton.OK, MessageBoxImage.Warning);
+            try { await Refresh(false); } catch { data = null!; }
+        }
+        finally
+        {
+            busy = false; Tools.IsEnabled = Tree.IsEnabled = Table.IsEnabled = true;
+            Commit.IsEnabled = data?.state.commit == true; Push.IsEnabled = data?.state.push == true;
+        }
+    }
+    async Task Refresh(bool remote)
+    {
+        var d = await Call(new { op = remote ? "refresh" : "scan" });
+        data = d.Deserialize<Snapshot>()!;
+        GitInfo.Text = data.state.info; GitInfo.ToolTip = GitInfo.Text;
+        Status.Text = $"共 {data.items.Count(x => x.file != "")} 篇   ·   " + (data.state.flags.Count == 0 ? "没有待提交的文件" : "") + string.Join("     ", data.state.flags.Values.GroupBy(x => x).Select(g => g.Key + " " + g.Count()));
+        building = true; Tree.Items.Clear();
+        void Fill(ItemCollection list, string parent)
+        {
+            foreach (var x in data.items.Where(x => x.Parent == parent && x.folder))
+            {
+                var t = new TreeViewItem { Header = x.name, Tag = x, ToolTip = x.key + "  ·  " + x.Kind, IsSelected = x.key == current };
+                list.Add(t); Fill(t.Items, x.key);
+            }
+        }
+        Fill(Tree.Items, ""); building = false;
+        if (!data.items.Any(x => x.key == current && x.folder)) current = "";
+        if (mode == "stats") ShowStats(); else if (mode == "assets") ShowAssets(filter); else Browse(current);
+    }
+    bool Confirm(string message) => MessageBox.Show(this, message, "EasyBlog Manager", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) == MessageBoxResult.OK;
+    async Task Change(object args)
+    {
+        await Do(async () =>
+        {
+            Status.Text = args.ToString()?.Contains("commit") == true ? "检查并构建网站中…" : "正在处理…";
+            var r = await Call(args);
+            if (r["confirm"] != null)
+            {
+                if (!Confirm(r["confirm"]!.ToString())) { Status.Text = "已取消"; return; }
+                var q = JsonSerializer.SerializeToNode(args)!.AsObject(); q["token"] = r["token"]!.ToString();
+                r = await Call(q);
+                if (r["confirm"] != null) throw new Exception("文件已变化，请重新导入");
+            }
+            await Refresh(false); Status.Text = r["message"] + "   ·   " + Status.Text;
+        });
+    }
+    void RefreshClick(object s, RoutedEventArgs e) => _ = Do(() => Refresh(true));
+    void TreeChange(object s, RoutedPropertyChangedEventArgs<object> e) { if (!building && Tree.SelectedItem is TreeViewItem { Tag: Item n }) Browse(n.key); }
+    void RootClick(object s, RoutedEventArgs e) { if (!busy && data != null) Browse(""); }
+    void AssetsClick(object s, RoutedEventArgs e) { if (!busy && data != null) ShowAssets(""); }
+    void StatsClick(object s, RoutedEventArgs e) { if (!busy && data != null) ShowStats(); }
+    void Page(string view, string title)
+    {
+        mode = view; TitleText.Text = title; TitleText.ToolTip = title;
+        Table.ItemsSource = null; Table.Columns.Clear(); Table.ContextMenu = null;
+        Tools.Children.Clear(); Details.Text = Hint.Text = "";
+        Table.Visibility = view == "stats" ? Visibility.Collapsed : Visibility.Visible;
+        Stats.Visibility = view == "stats" ? Visibility.Visible : Visibility.Collapsed;
+    }
+    void Tool(string label, Action action)
+    {
+        var b = new Button { Content = label, Margin = new Thickness(0, 0, 6, 5) };
+        b.Click += (_, _) => action(); Tools.Children.Add(b);
+    }
+    void Column(string header, string field, int w = 0)
+    {
+        var c = new DataGridTextColumn { Header = header, Binding = new System.Windows.Data.Binding(field), Width = w == 0 ? new DataGridLength(1, DataGridLengthUnitType.Star) : new DataGridLength(w), MinWidth = w == 0 ? 270 : 40 };
+        if (field == "Mark" || field == "Kind")
+        {
+            var style = new Style(typeof(TextBlock));
+            style.Setters.Add(new Setter(TextBlock.ForegroundProperty, ColorOf("#8FB7FF")));
+            foreach (var (value, color) in new[] { ("新增", "#61E5B3"), ("修改", "#FFBC70"), ("失效", "#FF7777"), ("未引用", "#FFBC70") })
+            {
+                var t = new DataTrigger { Binding = new System.Windows.Data.Binding("status"), Value = value };
+                t.Setters.Add(new Setter(TextBlock.ForegroundProperty, ColorOf(color))); style.Triggers.Add(t);
+            }
+            c.ElementStyle = style;
+        }
+        Table.Columns.Add(c);
+    }
+    void Browse(string k, IEnumerable<Item>? result = null, string label = "")
+    {
+        current = k; Page("notes", result != null ? label : k == "" ? "全部笔记" : "posts  /  " + k.Replace("/", "  /  "));
+        Tool("↑ 上级", () => Browse(k.Contains('/') ? k[..k.LastIndexOf('/')] : ""));
+        Tool("导入文件", () => Import(false)); Tool("导入目录", () => Import(true));
+        Tool("新建笔记", () => Create(false)); Tool("新建目录", () => Create(true));
+        Tool("调整类型", () => { if (Selected?.folder == true) Table.ContextMenu.IsOpen = true; else MessageBox.Show("请先选中文件夹"); });
+        Tool("新增与修改", () => Browse("", data.items.Where(x => x.status != ""), "新增与修改"));
+        Tool("打开目录", () => Open(FileAt(k)));
+        Column(result == null ? "名称" : "完整路径", result == null ? "Label" : "key"); Column("类型", "Kind", 75); Column("状态", "Mark", 75);
+        Column("发布 · Git", "published", 150); Column("修改 · Git", "modified", 150); Column("大小", "size", 86);
+        Table.ItemsSource = (result ?? data.items.Where(x => x.Parent == k)).ToArray();
+        var menu = Table.ContextMenu = new ContextMenu();
+        void Add(string label, Action act) { var item = new MenuItem { Header = label }; item.Click += (_, _) => act(); menu.Items.Add(item); }
+        Add("打开", OpenItem); Add("用记事本打开正文", Edit); Add("重命名    F2", Rename);
+        Add("导入文件替换正文", () => { if (Selected?.file.Length > 0) Import(false, true); });
+        menu.Items.Add(new Separator());
+        foreach (var t in new[] { "分类", "专题", "章节", "自动" }) Add("设为" + t, () => { if (Selected is { folder: true } n) _ = Change(new { op = "type", n.key, value = t }); });
+        menu.Items.Add(new Separator()); Add("移到系统回收站    Delete", Delete);
+        Hint.Text = "双击打开   ·   右键管理   ·   拖入空白处导入，拖到文章上替换   ·   拖到行边缘排序   ·   * 手动类型";
+    }
+    void ShowAssets(string f)
+    {
+        filter = f; Page("assets", "资源管理");
+        foreach (var v in new[] { "全部", "未引用", "重复", "失效" }) Tool(v, () => ShowAssets(v == "全部" ? "" : v));
+        Tool("查看引用", () => { if (Selected is { } x) MessageBox.Show(x.detail, "资源引用"); });
+        Tool("清理选中项", Delete);
+        Column("资源路径", "key"); Column("状态", "Mark", 150); Column("引用", "count", 72); Column("大小", "size", 95);
+        Table.ItemsSource = data.assets.Where(x => f == "" || x.status == f || (f == "重复" && x.duplicate)).ToArray();
+        Hint.Text = "双击查看引用位置   ·   Ctrl 多选   ·   仅可清理未引用文件，重复资源不会自动合并";
+    }
+    void ShowStats()
+    {
+        Page("stats", "数据概览"); Cards.Children.Clear();
+        void Line(string text, int font = 15, string color = "#C1CEE1") => Cards.Children.Add(new TextBlock { Text = text, Foreground = ColorOf(color), FontSize = font, Margin = new Thickness(4, 10, 0, 8), TextWrapping = TextWrapping.Wrap });
+        var a = data.assets; var files = a.Where(x => x.status != "失效").ToArray();
+        Line($"{data.items.Count(x => x.file != "")} 篇笔记     {data.words:N0} 个非空字符     {files.Length} 个资源     {data.total}", 21, "#74E4C2");
+        Line(string.Join("      ", data.items.GroupBy(x => x.type).Select(g => g.Key + "  " + g.Count())));
+        Line($"未引用 {a.Count(x => x.count == 0)}    重复文件 {a.Count(x => x.duplicate)}    失效引用目标 {a.Count(x => x.status == "失效")}");
+        Line(string.Join("     ", files.GroupBy(x => Path.GetExtension(x.name)).Select(g => $"{g.Key}  {g.Count()} 个  {g.Sum(x => x.length) / 1048576.0:F1} MB")));
+        Line("各目录的笔记数", 18, "#91BAFF");
+        foreach (var n in data.items.Where(x => x.type is "分类" or "专题").OrderBy(x => x.key))
+        {
+            var count = data.items.Count(x => x.file != "" && (x.key == n.key || x.key.StartsWith(n.key + "/")));
+            Line($"{n.key}     {count} 篇");
+            Cards.Children.Add(new Border { Height = 5, HorizontalAlignment = HorizontalAlignment.Left, Width = 500.0 * count / Math.Max(1, data.items.Length), Background = ColorOf("#518DFB") });
+        }
+    }
+
+    void Selection(object s, SelectionChangedEventArgs e)
+    {
+        Details.Text = Selected is not { } x ? "" : mode == "assets" ? x.detail : x.key + "   ·   " + x.type + (x.file != "" ? $"   ·   {x.words} 字符   ·   ID  {x.id}" : "");
+    }
+    void DoubleClick(object s, MouseButtonEventArgs e) { if (Ancestor<DataGridRow>(e.OriginalSource) != null) OpenItem(); }
+    void OpenItem() { if (Selected is not { } n) return; if (mode == "assets") MessageBox.Show(n.detail, "引用位置"); else if (n.folder) Browse(n.key); else Edit(); }
+    void Edit() { if (Selected?.file.Length > 0) Open("notepad.exe", FileAt(Selected.file)); }
+    void Shortcuts(object s, KeyEventArgs e) { if (e.Key == Key.Delete) Delete(); else if (e.Key == Key.F2 && mode == "notes") Rename(); }
+    void FindKey(object s, KeyEventArgs e) { if (e.Key == Key.Enter) Search(s, e); }
+    void Search(object s, RoutedEventArgs e)
+    {
+        var text = Query.Text.Trim();
+        if (busy || data == null) return;
+        if (mode == "assets") { ShowAssets(""); Table.ItemsSource = data.assets.Where(x => x.key.Contains(text, StringComparison.OrdinalIgnoreCase)).ToArray(); return; }
+        if (text == "") { Browse(""); return; }
+        _ = Do(async () =>
+        {
+            var r = await Call(new { op = "search", text }); var keys = r["keys"]!.Deserialize<string[]>()!;
+            Browse("", data.items.Where(x => keys.Contains(x.key) || x.key.Contains(text, StringComparison.OrdinalIgnoreCase)), "搜索 · " + text);
+        });
+    }
+    void Create(bool folder)
+    {
+        var name = Interaction.InputBox("输入名称", folder ? "新建目录" : "新建笔记").Trim();
+        if (name != "") _ = Change(new { op = "create", key = current, folder, name });
+    }
+    void Rename()
+    {
+        if (Selected is not { } n) return;
+        var name = Interaction.InputBox("输入新名称，不含扩展名。同名子目录将一起重命名。", "重命名", n.name).Trim();
+        if (name != "" && name != n.name) _ = Change(new { op = "move", n.key, parent = n.Parent, name });
+    }
+    void Delete()
+    {
+        if (Selected is not { } n) return;
+        if (mode == "assets")
+        {
+            var files = Table.SelectedItems.Cast<Item>().Select(x => x.key).ToArray();
+            if (Confirm($"将选中的 {files.Length} 个未引用资源移入 Windows 回收站？")) _ = Change(new { op = "clean", files });
+        }
+        else if (Confirm("移入 Windows 回收站？\n" + n.key + (n.folder ? "\n包含同名正文、全部子目录和其中的资源。" : ""))) _ = Change(new { op = "delete", n.key });
+    }
+    void Import(bool folder, bool replace = false)
+    {
+        string[] files;
+        if (folder) { var d = new OpenFolderDialog(); if (d.ShowDialog(this) != true) return; files = [d.FolderName]; }
+        else { var d = new OpenFileDialog { Multiselect = !replace, Filter = "Markdown|*.md;*.mdx" }; if (d.ShowDialog(this) != true) return; files = d.FileNames; }
+        _ = Change(new { op = "import", files, key = replace ? Selected!.key : current, replace });
+    }
+    static T? Ancestor<T>(object? obj) where T : FrameworkElement
+    {
+        var d = obj as DependencyObject;
+        while (d != null) { if (d is T a) return a; d = d is Visual ? VisualTreeHelper.GetParent(d) : (d as FrameworkContentElement)?.Parent; }
+        return null;
+    }
+    Point origin; Item? source;
+    void StartDrag(object sender, MouseButtonEventArgs e)
+    {
+        origin = e.GetPosition(this);
+        source = mode == "notes" ? Ancestor<DataGridRow>(e.OriginalSource)?.Item as Item ?? Ancestor<TreeViewItem>(e.OriginalSource)?.Tag as Item : null;
+    }
+    void Drag(object sender, MouseEventArgs e)
+    {
+        if (e.LeftButton != MouseButtonState.Pressed || source == null || busy || (origin - e.GetPosition(this)).Length < 7) return;
+        var n = source; source = null;
+        try { DragDrop.DoDragDrop((Control)sender, new DataObject(typeof(Item), n), DragDropEffects.Move); } finally { ClearDrag(); }
+    }
+    readonly TextBlock tip = new() { Foreground = Brushes.White, Padding = new Thickness(12, 8, 12, 8) };
+    readonly Popup popup = new() { AllowsTransparency = true, IsHitTestVisible = false, Placement = PlacementMode.Relative };
+    Control? highlighted;
+    void ClearDrag()
+    {
+        popup.IsOpen = false;
+        if (highlighted != null) { highlighted.ClearValue(Control.BorderThicknessProperty); highlighted.ClearValue(Control.BorderBrushProperty); highlighted = null; }
+    }
+    object? Plan(object sender, DragEventArgs e, out string text, out string color, out int line)
+    {
+        text = "禁止放置"; color = "#B34047"; line = 0;
+        if (busy || mode != "notes") return null;
+        var row = Ancestor<DataGridRow>(e.OriginalSource);
+        var n = row?.Item as Item ?? Ancestor<TreeViewItem>(e.OriginalSource)?.Tag as Item;
+        var parent = sender == Table ? current : "";
+        if (e.Data.GetData(DataFormats.FileDrop) is string[] files)
+        {
+            bool replace = n != null && !n.folder;
+            if (replace && (files.Length != 1 || Directory.Exists(files[0]))) return null;
+            var key = n?.key ?? parent;
+            color = replace ? "#B65B16" : "#09795D";
+            text = replace ? "替换文件名和正文 · 保留 ID  →  " + key : "导入到 posts/" + key + "  ·  同名检查";
+            return new { op = "import", files, key, replace };
+        }
+        if (e.Data.GetData(typeof(Item)) is not Item src || src == n) return null;
+        if (row != null && n != null && src.Parent == n.Parent)
+        {
+            double y = e.GetPosition(row).Y;
+            if (y < 11 || y > row.ActualHeight - 11 || !n.folder)
+            {
+                bool after = y > row.ActualHeight / 2;
+                line = after ? 1 : -1; color = "#2565CF"; text = "调整顺序  →  " + n.name + (after ? " 后" : " 前");
+                return new { op = "sort", src.key, target = n.key, after };
+            }
+        }
+        if (n != null && !n.folder) return null;
+        parent = n?.key ?? parent;
+        if (parent == src.Parent || parent.StartsWith(src.key + "/") || parent == src.key) return null;
+        text = "移动到 posts/" + parent; color = "#2565CF";
+        return new { op = "move", src.key, parent, src.name };
+    }
+    void Over(object sender, DragEventArgs e)
+    {
+        e.Handled = true;
+        var plan = Plan(sender, e, out var text, out var color, out int line);
+        e.Effects = plan == null ? DragDropEffects.None : e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.Move;
+        var p = e.GetPosition(this); tip.Text = text; tip.Background = ColorOf(color);
+        popup.Child = tip; popup.PlacementTarget = this; popup.HorizontalOffset = p.X + 16; popup.VerticalOffset = p.Y + 20; popup.IsOpen = true;
+        if (highlighted != null) { highlighted.ClearValue(Control.BorderThicknessProperty); highlighted.ClearValue(Control.BorderBrushProperty); }
+        highlighted = (Control?)Ancestor<DataGridRow>(e.OriginalSource) ?? Ancestor<TreeViewItem>(e.OriginalSource);
+        if (highlighted != null) { highlighted.BorderBrush = tip.Background; highlighted.BorderThickness = line == 0 ? new Thickness(2) : new Thickness(0, line < 0 ? 3 : 0, 0, line > 0 ? 3 : 0); }
+    }
+    void DropIt(object sender, DragEventArgs e)
+    {
+        var plan = Plan(sender, e, out _, out _, out _); ClearDrag(); e.Handled = true;
+        if (plan != null) _ = Change(plan);
+    }
+    void Help(object s, RoutedEventArgs e) => MessageBox.Show(this, "拖入空白处或目录以增量导入。单个文件拖到文章上直接替换文件名与内容，保留身份。父文档可右键导入替换。\n\n内部拖到文件夹中间移动，拖到行上沿或下沿排序。拖到左侧 posts 返回根目录。Esc 取消。\n\n双击打开，右键改类型或用记事本编辑，F2 重命名，Delete 移入系统回收站。外部改动后点刷新。\n\n提交先检查并构建，推送会发布 main 上全部待推提交。非 main、分离 HEAD、冲突、暂存或落后时请用 Git 处理。", "操作说明");
+    void CommitClick(object s, RoutedEventArgs e)
+    {
+        var issues = data.assets.Count(a => a.status == "失效");
+        if (Confirm((issues > 0 ? $"注意：检测到 {issues} 个失效资源，请在资源管理中核对。\n" : "") + "检查网站并提交以下改动及笔记 ID 配置？\n" + string.Join("\n", data.state.flags.Take(15).Select(x => x.Value + "  " + x.Key))))
+        {
+            Status.Text = "检查与构建中…"; _ = Change(new { op = "commit" });
+        }
+    }
+    void PushClick(object s, RoutedEventArgs e)
+    {
+        if (!Confirm("检查并将本地 main 所有待推提交发布到 origin/main？")) return;
+        _ = Do(async () =>
+        {
+            Status.Text = "正在构建并推送…"; var r = await Call(new { op = "push" });
+            await Refresh(false); Status.Text = "已推送到远程";
+            _ = Watch(r["sha"]!.ToString());
+        });
+    }
+    void Visit(object s, MouseButtonEventArgs e) { if (url != "") Open(url); }
+    async Task Watch(string sha)
+    {
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(12) };
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("EasyBlog-Manager/1.0");
+        url = "https://github.com/Trite-Jia/EasyBlog/actions"; Deploy.Text = "等待 GitHub Actions ↗";
+        for (int i = 0; i < 25; i++)
+        {
+            await Task.Delay(12000);
+            try
+            {
+                var result = JsonNode.Parse(await http.GetStringAsync("https://api.github.com/repos/Trite-Jia/EasyBlog/actions/runs?head_sha=" + sha))!;
+                var run = result["workflow_runs"]!.AsArray().FirstOrDefault(x => x?["name"]?.ToString() == "Publish EasyBlog");
+                if (run == null) continue;
+                url = run["html_url"]!.ToString();
+                if (run["status"]!.ToString() == "completed") { Deploy.Text = run["conclusion"]!.ToString() == "success" ? "发布成功 ↗" : "发布未成功 · 查看日志 ↗"; return; }
+                Deploy.Text = "GitHub 正在部署 ↗";
+            }
+            catch (HttpRequestException) { }
+            catch (TaskCanceledException) { }
+        }
+        Deploy.Text = "未确认结果 · 查看 Actions ↗";
+    }
+}

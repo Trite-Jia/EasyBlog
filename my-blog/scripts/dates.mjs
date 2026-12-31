@@ -8,7 +8,7 @@ export function articleDates(cwd, cache = {}, push = null) {
       encoding: "utf8",
       maxBuffer: 64 * 1024 * 1024,
     });
-  const paths = ["--", "src/writing", "../posts"];
+  const paths = ["--", "src/writing", "../posts", "../note-metadata.json"];
   const pushed = new Set();
   if (
     push &&
@@ -43,16 +43,55 @@ export function articleDates(cwd, cache = {}, push = null) {
     ...paths,
   ).split("\0");
   const dates = {};
-  let commit, time;
+  let commit,
+    time,
+    before = {},
+    ids = {},
+    metadata;
+  // Replay identity changes only when the manager committed its ID map.
+  function finish() {
+    if (!metadata) return;
+    const next =
+      metadata === "D"
+        ? {}
+        : JSON.parse(git("show", commit + ":note-metadata.json"));
+    const paths = new Map(Object.entries(ids).map(([key, id]) => [id, key]));
+    for (const [key, id] of Object.entries(next)) {
+      const from = paths.get(id);
+      if (
+        !from ||
+        key === from ||
+        !Object.hasOwn(before, from) ||
+        !Object.hasOwn(dates, key)
+      )
+        continue;
+      const prior = before[from];
+      dates[key] = {
+        ...dates[key],
+        publishedId: prior.publishedId,
+        published: prior.published,
+      };
+      if (
+        git("rev-parse", commit + "^:" + from) ===
+        git("rev-parse", commit + ":" + key)
+      )
+        dates[key] = { ...prior };
+    }
+    ids = next;
+    metadata = null;
+  }
   for (let i = 0; i < log.length - 1; i++) {
     const token = log[i].trim();
     if (token.includes(":")) {
       const [id, seconds] = token.split(":");
+      finish();
+      before = { ...dates };
       commit = id;
       time = pushed.has(id) ? push.stamp : Number(seconds) * 1000;
       continue;
     }
     const name = log[++i];
+    if (name === "note-metadata.json") metadata = token;
     if (!/\.mdx?$/i.test(name)) continue;
     if (token === "D") {
       delete dates[name];
@@ -67,6 +106,13 @@ export function articleDates(cwd, cache = {}, push = null) {
         : (previous?.published ?? time);
     const modified = saved?.modifiedId === commit ? saved.modified : time;
     dates[name] = { publishedId, published, modifiedId: commit, modified };
+  }
+  finish();
+  for (const [name, d] of Object.entries(dates)) {
+    if (cache[name]?.publishedId === d.publishedId)
+      d.published = cache[name].published;
+    if (cache[name]?.modifiedId === d.modifiedId)
+      d.modified = cache[name].modified;
   }
   // The original cache recorded only the last push, keyed by file path.
   for (const [name, entry] of Object.entries(dates)) {

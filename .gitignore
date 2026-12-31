@@ -1,3 +1,6 @@
 .venv/
 _site/
 __pycache__/
+manager/bin/
+manager/obj/
+.easyblog/

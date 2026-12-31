@@ -4,6 +4,12 @@ import { articleDates } from "../../scripts/dates.mjs";
 import matter from "gray-matter";
 import { profile, url } from "../config";
 
+import { kind, parseTypes } from "../../../manager/structure.mjs";
+const types = parseTypes(
+  fs.existsSync("../note-structure.txt")
+    ? fs.readFileSync("../note-structure.txt", "utf8")
+    : "",
+);
 const mdx = import.meta.glob("../writing/**/*.mdx");
 type Dates = { published: number; modified: number };
 let times: Record<string, Dates> = {};
@@ -97,6 +103,7 @@ const originals = files("src/writing")
 type Entry = ReturnType<typeof read>;
 type Crumb = { id: string; title: string; href: string };
 export type Post = Entry & {
+  kind: string;
   virtual: boolean;
   parents: Crumb[];
   trail: string;
@@ -110,6 +117,7 @@ function add(entry: Entry, virtual = false) {
   if (library.has(entry.id)) throw Error("文章路径重复：" + entry.id);
   library.set(entry.id, {
     ...entry,
+    kind: kind(entry.rel, entry.legacy ? types : new Map()),
     virtual,
     parents: [],
     trail: "",
@@ -168,10 +176,19 @@ for (const p of pages) {
 }
 // 专题有自己的完整路径，嵌套专题同时属于上层专题。
 export const topics = pages
-  .filter((p) => p.children.length && p.parents.length)
+  .filter((p) => p.children.length && p.kind === "专题")
   .sort((a, b) => b.updated - a.updated || a.id.localeCompare(b.id, "zh-CN"));
 const ids = new Set(topics.map((p) => p.id));
 for (const p of pages) {
+  if (!p.children.length) p.kind = "文章";
+  if (p.legacy) {
+    const lineage = [...p.parents.map((a) => library.get(a.id)!), p];
+    p.category =
+      lineage.filter((x) => x.children.length && x.kind === "分类").at(-1)
+        ?.title ||
+      (p.rel.includes("/") || p.children.length ? "独立专题" : p.category);
+    if (!p.parents.length) p.trail = p.children.length ? p.kind : p.category;
+  }
   p.topicIds = [...p.parents.map((x) => x.id), p.id].filter((id) =>
     ids.has(id),
   );
