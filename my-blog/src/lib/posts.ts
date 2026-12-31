@@ -174,20 +174,20 @@ for (const p of pages) {
     p.parents.map((x) => x.title).join(" › ") ||
     (p.virtual ? "分类" : p.category);
 }
+for (const p of pages)
+  if (!p.children.length && !(p.legacy && types.has(p.rel))) p.kind = "文章";
 // 专题有自己的完整路径，嵌套专题同时属于上层专题。
 export const topics = pages
-  .filter((p) => p.children.length && p.kind === "专题")
+  .filter((p) => p.kind === "专题")
   .sort((a, b) => b.updated - a.updated || a.id.localeCompare(b.id, "zh-CN"));
 const ids = new Set(topics.map((p) => p.id));
 for (const p of pages) {
-  if (!p.children.length) p.kind = "文章";
   if (p.legacy) {
     const lineage = [...p.parents.map((a) => library.get(a.id)!), p];
     p.category =
-      lineage.filter((x) => x.children.length && x.kind === "分类").at(-1)
-        ?.title ||
-      (p.rel.includes("/") || p.children.length ? "独立专题" : p.category);
-    if (!p.parents.length) p.trail = p.children.length ? p.kind : p.category;
+      lineage.filter((x) => x.kind === "分类").at(-1)?.title ||
+      (p.rel.includes("/") || p.kind !== "文章" ? "独立专题" : p.category);
+    if (!p.parents.length) p.trail = p.kind !== "文章" ? p.kind : p.category;
   }
   p.topicIds = [...p.parents.map((x) => x.id), p.id].filter((id) =>
     ids.has(id),

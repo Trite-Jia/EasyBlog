@@ -1,5 +1,12 @@
-<Window x:Class="Manager.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="EasyBlog Manager" Width="1250" Height="790" MinWidth="990" MinHeight="610" WindowStartupLocation="CenterScreen" Background="#12151B" Foreground="#ECF0F8" FontFamily="Microsoft YaHei UI" FontSize="14" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+<Window x:Class="Manager.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Icon="EasyBlog.ico" Title="EasyBlog Manager" Width="1250" Height="790" MinWidth="990" MinHeight="610" WindowStartupLocation="CenterScreen" Background="#12151B" Foreground="#ECF0F8" FontFamily="Microsoft YaHei UI" FontSize="14" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
 <Window.Resources>
+<SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightBrushKey}" Color="#28426A"/>
+<SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightTextBrushKey}" Color="#EDF4FF"/>
+<DataTemplate x:Key="TypePicker">
+<Button Content="{Binding Kind}" Click="PickType" HorizontalAlignment="Stretch" Padding="4,4" Margin="0" Background="#223551" Foreground="#A4CDFF" ToolTip="更改类型或恢复自动判断">
+<Button.ContentTemplate><DataTemplate><StackPanel Orientation="Horizontal"><TextBlock Text="{Binding}"/><TextBlock Text="⌄" Margin="7,-2,0,0"/></StackPanel></DataTemplate></Button.ContentTemplate>
+</Button>
+</DataTemplate>
 <Style TargetType="Button">
 <Setter Property="Foreground" Value="#EEF4FF"/><Setter Property="Background" Value="#292F3A"/><Setter Property="Padding" Value="13,8"/><Setter Property="Margin" Value="0,0,7,0"/><Setter Property="Cursor" Value="Hand"/>
 <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
@@ -27,13 +34,14 @@
 </Style.Triggers>
 </Style>
 </Window.Resources>
-<DockPanel Background="#12151B">
+<Grid Background="#12151B">
+<DockPanel Name="Workspace" Background="#12151B">
 <Border DockPanel.Dock="Top" Background="#191D25" Padding="20,14">
 <DockPanel>
 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
 <Button Content="刷新" Click="RefreshClick"/><Button Name="Commit" Background="#344563" Content="  提交  " Click="CommitClick" IsEnabled="False"/><Button Name="Push" Content="  推送  ↑ " Background="#265FCE" Click="PushClick" IsEnabled="False"/>
 </StackPanel>
-<TextBlock VerticalAlignment="Center" FontSize="20" FontWeight="Bold"><Run Foreground="#52E4B6">∧</Run> EasyBlog <Run Foreground="#9DACBF" FontWeight="Normal" FontSize="15"> Manager</Run></TextBlock>
+<Image Width="32" Height="32" Source="Brand.png" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,9,0"/><TextBlock VerticalAlignment="Center" FontSize="20" FontWeight="Bold">EasyBlog <Run Foreground="#9DACBF" FontWeight="Normal" FontSize="15"> Manager</Run></TextBlock>
 <TextBlock Name="GitInfo" Foreground="#A9C6F5" VerticalAlignment="Center" Margin="40,0,8,0" TextTrimming="CharacterEllipsis"/>
 </DockPanel></Border>
 <Border DockPanel.Dock="Bottom" Background="#1F2632" Padding="18,9"><DockPanel>
@@ -46,7 +54,7 @@
 <Button Content="笔记管理   /   posts" Click="RootClick" Background="#253A59" AllowDrop="True" Name="Home"/>
 <TextBlock Text="笔记目录" Foreground="#8C9CB6" Margin="8,22,0,10"/>
 </StackPanel>
-<TreeView Name="Tree" Background="Transparent" BorderThickness="0" SelectedItemChanged="TreeChange" AllowDrop="True"/>
+<TreeView Name="Tree" Background="#181C24" BorderThickness="0" SelectedItemChanged="TreeChange" AllowDrop="True"/>
 </DockPanel></Border>
 <Grid Margin="22,20,22,14">
 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -63,4 +71,23 @@
 </Grid>
 <TextBlock Grid.Row="3" Name="Details" Foreground="#AEBED5" TextWrapping="Wrap" MaxHeight="70" Margin="2,12"/>
 <TextBlock Grid.Row="4" Name="Hint" Foreground="#82AFFF" TextWrapping="Wrap"/>
-</Grid></DockPanel></Window>
+</Grid></DockPanel>
+<Border Name="Splash" Background="#12151B">
+<StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Width="310">
+<Image Source="Brand.png" RenderOptions.BitmapScalingMode="HighQuality" Width="76" Height="76"/>
+<TextBlock Text="EasyBlog Manager" HorizontalAlignment="Center" FontWeight="SemiBold" FontSize="25" Margin="0,16,0,20"/>
+<ProgressBar Name="Loading" IsIndeterminate="True" Background="#27354B" Foreground="#32DB9C" Height="4" BorderThickness="0"/>
+<TextBlock Text="正在读取笔记和资源…" HorizontalAlignment="Center" Foreground="#ADBED7" Margin="0,14"/>
+</StackPanel>
+</Border>
+<Grid Name="Working" Background="#18101720" Visibility="Collapsed" Cursor="Wait">
+<Border Background="#202B40" BorderBrush="#42587B" BorderThickness="1" CornerRadius="9" Padding="20,12" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,65">
+<StackPanel Orientation="Horizontal">
+<Path Name="Spinner" Data="M 9,1 A 8,8 0 1 1 1,9" Width="18" Height="18" Stroke="#52E4B6" StrokeThickness="2" RenderTransformOrigin="0.5,0.5">
+<Path.RenderTransform><RotateTransform/></Path.RenderTransform>
+</Path>
+<TextBlock Name="ActionText" Margin="12,0,0,0" Foreground="White"/>
+</StackPanel>
+</Border>
+</Grid>
+</Grid></Window>

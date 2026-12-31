@@ -1,3 +1,4 @@
+using System.Windows.Media.Animation;
 using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
@@ -43,9 +44,18 @@ public partial class MainWindow : Window
             {
                 try
                 {
-                    await w.Refresh(false);
+                    if (w.Splash.Visibility != Visibility.Visible || !w.Loading.IsIndeterminate) throw new Exception("启动页未启用");
+                    await w.Do(() => w.Refresh(false));
+                    bool visible = false;
+                    await w.Do(async () =>
+                    {
+                        visible = w.Tree.IsEnabled && w.Working.IsVisible && w.Splash.Visibility == Visibility.Collapsed;
+                        await Task.Delay(80);
+                    });
+                    if (!visible || w.Working.IsVisible) throw new Exception("操作动画状态错误");
                     w.ShowStats(); w.ShowAssets(""); w.Browse("");
                     await w.Dispatcher.InvokeAsync(() => w.UpdateLayout(), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                    if (w.Table.Columns[1] is not DataGridTemplateColumn) throw new Exception("类型列缺少选择器");
                     var image = new System.Windows.Media.Imaging.RenderTargetBitmap((int)w.ActualWidth, (int)w.ActualHeight, 96, 96, PixelFormats.Pbgra32);
                     image.Render((Visual)w.Content);
                     var png = new System.Windows.Media.Imaging.PngBitmapEncoder(); png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));
@@ -57,7 +67,11 @@ public partial class MainWindow : Window
             };
             w.ShowInTaskbar = false; w.Opacity = 0;
         }
-        else w.Loaded += async (_, _) => await w.Do(() => w.Refresh(true));
+        else w.Loaded += async (_, _) =>
+        {
+            await w.Do(() => w.Refresh(false));
+            if (w.data != null) await w.CheckRemote();
+        };
         app.Run(w);
     }
     Snapshot data = null!;
@@ -76,6 +90,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        PreviewKeyDown += (_, e) => { if (busy && e.Key != Key.System) e.Handled = true; };
         foreach (var el in new Control[] { Tree, Table, Home })
         {
             el.PreviewDragOver += Over; el.PreviewDrop += DropIt;
@@ -112,11 +127,31 @@ public partial class MainWindow : Window
         if (r["error"] != null) throw new Exception(r["error"]!.ToString());
         return r;
     }
+    async Task CheckRemote()
+    {
+        var local = data;
+        GitInfo.Text += "  ·  核对远程中…";
+        try
+        {
+            var state = (await Call(new { op = "remote" })).Deserialize<Git>()!;
+            if (busy || data != local) return;
+            data = local with { state = state };
+            GitInfo.Text = state.info; GitInfo.ToolTip = state.info;
+            Commit.IsEnabled = state.commit; Push.IsEnabled = state.push;
+        }
+        catch { if (!busy && data == local) GitInfo.Text = local.state.info + "  ·  请刷新远程状态"; }
+    }
     async Task Do(Func<Task> fn)
     {
         if (busy) return;
         busy = true; Commit.IsEnabled = Push.IsEnabled = false;
-        Tools.IsEnabled = Tree.IsEnabled = Table.IsEnabled = false;
+        Workspace.IsHitTestVisible = false;
+        if (data != null)
+        {
+            ActionText.Text = "正在更新笔记…";
+            Working.Visibility = Visibility.Visible;
+            Spinner.RenderTransform.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(0, 360, TimeSpan.FromMilliseconds(850)) { RepeatBehavior = RepeatBehavior.Forever });
+        }
         try { await fn(); }
         catch (Exception e)
         {
@@ -125,12 +160,16 @@ public partial class MainWindow : Window
         }
         finally
         {
-            busy = false; Tools.IsEnabled = Tree.IsEnabled = Table.IsEnabled = true;
+            busy = false; Workspace.IsHitTestVisible = true;
+            Loading.IsIndeterminate = false;
+            Splash.Visibility = Working.Visibility = Visibility.Collapsed;
+            Spinner.RenderTransform.BeginAnimation(RotateTransform.AngleProperty, null);
             Commit.IsEnabled = data?.state.commit == true; Push.IsEnabled = data?.state.push == true;
         }
     }
     async Task Refresh(bool remote)
     {
+        if (remote) ActionText.Text = "正在刷新笔记和远程状态…";
         var d = await Call(new { op = remote ? "refresh" : "scan" });
         data = d.Deserialize<Snapshot>()!;
         GitInfo.Text = data.state.info; GitInfo.ToolTip = GitInfo.Text;
@@ -153,7 +192,16 @@ public partial class MainWindow : Window
     {
         await Do(async () =>
         {
-            Status.Text = args.ToString()?.Contains("commit") == true ? "检查并构建网站中…" : "正在处理…";
+            ActionText.Text = Status.Text = JsonSerializer.SerializeToNode(args)!["op"]!.ToString() switch
+            {
+                "commit" => "正在检查并构建网站…",
+                "type" => "正在更新类型…",
+                "sort" => "正在保存阅读顺序…",
+                "move" => "正在移动或重命名笔记…",
+                "import" => "正在导入笔记与资源…",
+                "delete" => "正在移到系统回收站…",
+                _ => "正在处理…"
+            };
             var r = await Call(args);
             if (r["confirm"] != null)
             {
@@ -183,10 +231,28 @@ public partial class MainWindow : Window
         var b = new Button { Content = label, Margin = new Thickness(0, 0, 6, 5) };
         b.Click += (_, _) => action(); Tools.Children.Add(b);
     }
+    void PickType(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (sender is Button { DataContext: Item n } b) TypeMenu(n, b);
+    }
+    void TypeMenu(Item n, FrameworkElement button)
+    {
+        if (busy) return;
+        Table.SelectedItem = n;
+        var menu = new ContextMenu { PlacementTarget = button, Placement = PlacementMode.Bottom, Background = ColorOf("#202B40"), Foreground = Brushes.White, BorderBrush = ColorOf("#435671"), MinWidth = 146 };
+        foreach (var t in new[] { "分类", "专题", "章节", "自动" })
+        {
+            var choice = new MenuItem { Header = t == "自动" ? "恢复自动判断" : t, IsChecked = n.custom ? n.type == t : t == "自动", Padding = new Thickness(9, 6, 9, 6) };
+            choice.Click += async (_, _) => { if (!choice.IsChecked) await Change(new { op = "type", n.key, value = t }); };
+            menu.Items.Add(choice);
+        }
+        menu.IsOpen = true;
+    }
     void Column(string header, string field, int w = 0)
     {
         var c = new DataGridTextColumn { Header = header, Binding = new System.Windows.Data.Binding(field), Width = w == 0 ? new DataGridLength(1, DataGridLengthUnitType.Star) : new DataGridLength(w), MinWidth = w == 0 ? 270 : 40 };
-        if (field == "Mark" || field == "Kind")
+        if (field == "Mark")
         {
             var style = new Style(typeof(TextBlock));
             style.Setters.Add(new Setter(TextBlock.ForegroundProperty, ColorOf("#8FB7FF")));
@@ -205,10 +271,10 @@ public partial class MainWindow : Window
         Tool("↑ 上级", () => Browse(k.Contains('/') ? k[..k.LastIndexOf('/')] : ""));
         Tool("导入文件", () => Import(false)); Tool("导入目录", () => Import(true));
         Tool("新建笔记", () => Create(false)); Tool("新建目录", () => Create(true));
-        Tool("调整类型", () => { if (Selected?.folder == true) Table.ContextMenu.IsOpen = true; else MessageBox.Show("请先选中文件夹"); });
+        Tool("调整类型", () => { if (Selected is { } n) TypeMenu(n, Table.Columns[1].GetCellContent(n) ?? Table); else MessageBox.Show("请先选择笔记或文件夹"); });
         Tool("新增与修改", () => Browse("", data.items.Where(x => x.status != ""), "新增与修改"));
         Tool("打开目录", () => Open(FileAt(k)));
-        Column(result == null ? "名称" : "完整路径", result == null ? "Label" : "key"); Column("类型", "Kind", 75); Column("状态", "Mark", 75);
+        Column(result == null ? "名称" : "完整路径", result == null ? "Label" : "key"); Table.Columns.Add(new DataGridTemplateColumn { Header = "类型", CellTemplate = (DataTemplate)FindResource("TypePicker"), Width = 102 }); Column("状态", "Mark", 75);
         Column("发布 · Git", "published", 150); Column("修改 · Git", "modified", 150); Column("大小", "size", 86);
         Table.ItemsSource = (result ?? data.items.Where(x => x.Parent == k)).ToArray();
         var menu = Table.ContextMenu = new ContextMenu();
@@ -216,9 +282,9 @@ public partial class MainWindow : Window
         Add("打开", OpenItem); Add("用记事本打开正文", Edit); Add("重命名    F2", Rename);
         Add("导入文件替换正文", () => { if (Selected?.file.Length > 0) Import(false, true); });
         menu.Items.Add(new Separator());
-        foreach (var t in new[] { "分类", "专题", "章节", "自动" }) Add("设为" + t, () => { if (Selected is { folder: true } n) _ = Change(new { op = "type", n.key, value = t }); });
+        foreach (var t in new[] { "分类", "专题", "章节", "自动" }) Add("设为" + t, () => { if (Selected is { } n) _ = Change(new { op = "type", n.key, value = t }); });
         menu.Items.Add(new Separator()); Add("移到系统回收站    Delete", Delete);
-        Hint.Text = "双击打开   ·   右键管理   ·   拖入空白处导入，拖到文章上替换   ·   拖到行边缘排序   ·   * 手动类型";
+        Hint.Text = "点击类型切换   ·   双击名称打开   ·   拖入空白处导入，拖到文章上替换   ·   拖到行边缘排序   ·   * 手动类型";
     }
     void ShowAssets(string f)
     {
@@ -252,7 +318,7 @@ public partial class MainWindow : Window
     {
         Details.Text = Selected is not { } x ? "" : mode == "assets" ? x.detail : x.key + "   ·   " + x.type + (x.file != "" ? $"   ·   {x.words} 字符   ·   ID  {x.id}" : "");
     }
-    void DoubleClick(object s, MouseButtonEventArgs e) { if (Ancestor<DataGridRow>(e.OriginalSource) != null) OpenItem(); }
+    void DoubleClick(object s, MouseButtonEventArgs e) { if (Ancestor<Button>(e.OriginalSource) == null && Ancestor<DataGridRow>(e.OriginalSource) != null) OpenItem(); }
     void OpenItem() { if (Selected is not { } n) return; if (mode == "assets") MessageBox.Show(n.detail, "引用位置"); else if (n.folder) Browse(n.key); else Edit(); }
     void Edit() { if (Selected?.file.Length > 0) Open("notepad.exe", FileAt(Selected.file)); }
     void Shortcuts(object s, KeyEventArgs e) { if (e.Key == Key.Delete) Delete(); else if (e.Key == Key.F2 && mode == "notes") Rename(); }
@@ -306,6 +372,7 @@ public partial class MainWindow : Window
     Point origin; Item? source;
     void StartDrag(object sender, MouseButtonEventArgs e)
     {
+        if (Ancestor<Button>(e.OriginalSource) != null) { source = null; return; }
         origin = e.GetPosition(this);
         source = mode == "notes" ? Ancestor<DataGridRow>(e.OriginalSource)?.Item as Item ?? Ancestor<TreeViewItem>(e.OriginalSource)?.Tag as Item : null;
     }
@@ -363,8 +430,9 @@ public partial class MainWindow : Window
         e.Effects = plan == null ? DragDropEffects.None : e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.Move;
         var p = e.GetPosition(this); tip.Text = text; tip.Background = ColorOf(color);
         popup.Child = tip; popup.PlacementTarget = this; popup.HorizontalOffset = p.X + 16; popup.VerticalOffset = p.Y + 20; popup.IsOpen = true;
-        if (highlighted != null) { highlighted.ClearValue(Control.BorderThicknessProperty); highlighted.ClearValue(Control.BorderBrushProperty); }
-        highlighted = (Control?)Ancestor<DataGridRow>(e.OriginalSource) ?? Ancestor<TreeViewItem>(e.OriginalSource);
+        var next = (Control?)Ancestor<DataGridRow>(e.OriginalSource) ?? Ancestor<TreeViewItem>(e.OriginalSource);
+        if (highlighted != null && highlighted != next) { highlighted.ClearValue(Control.BorderThicknessProperty); highlighted.ClearValue(Control.BorderBrushProperty); }
+        highlighted = next;
         if (highlighted != null) { highlighted.BorderBrush = tip.Background; highlighted.BorderThickness = line == 0 ? new Thickness(2) : new Thickness(0, line < 0 ? 3 : 0, 0, line > 0 ? 3 : 0); }
     }
     void DropIt(object sender, DragEventArgs e)
@@ -372,7 +440,7 @@ public partial class MainWindow : Window
         var plan = Plan(sender, e, out _, out _, out _); ClearDrag(); e.Handled = true;
         if (plan != null) _ = Change(plan);
     }
-    void Help(object s, RoutedEventArgs e) => MessageBox.Show(this, "拖入空白处或目录以增量导入。单个文件拖到文章上直接替换文件名与内容，保留身份。父文档可右键导入替换。\n\n内部拖到文件夹中间移动，拖到行上沿或下沿排序。拖到左侧 posts 返回根目录。Esc 取消。\n\n双击打开，右键改类型或用记事本编辑，F2 重命名，Delete 移入系统回收站。外部改动后点刷新。\n\n提交先检查并构建，推送会发布 main 上全部待推提交。非 main、分离 HEAD、冲突、暂存或落后时请用 Git 处理。", "操作说明");
+    void Help(object s, RoutedEventArgs e) => MessageBox.Show(this, "拖入空白处或目录以增量导入。单个文件拖到文章上直接替换文件名与内容，保留身份。父文档可右键导入替换。\n\n内部拖到文件夹中间移动，拖到行上沿或下沿排序。拖到左侧 posts 返回根目录。Esc 取消。\n\n双击名称打开，单击类型列选择分类、专题、章节或恢复自动判断或用记事本编辑，F2 重命名，Delete 移入系统回收站。外部改动后点刷新。\n\n提交先检查并构建，推送会发布 main 上全部待推提交。非 main、分离 HEAD、冲突、暂存或落后时请用 Git 处理。", "操作说明");
     void CommitClick(object s, RoutedEventArgs e)
     {
         var issues = data.assets.Count(a => a.status == "失效");
@@ -386,7 +454,7 @@ public partial class MainWindow : Window
         if (!Confirm("检查并将本地 main 所有待推提交发布到 origin/main？")) return;
         _ = Do(async () =>
         {
-            Status.Text = "正在构建并推送…"; var r = await Call(new { op = "push" });
+            ActionText.Text = Status.Text = "正在构建并推送…"; var r = await Call(new { op = "push" });
             await Refresh(false); Status.Text = "已推送到远程";
             _ = Watch(r["sha"]!.ToString());
         });

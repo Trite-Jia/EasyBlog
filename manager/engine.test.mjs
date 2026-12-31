@@ -49,6 +49,10 @@ test("isolated notebook: import, identity, order, assets, Git guards", (t) => {
   const first = git("rev-parse", "HEAD");
   git("update-ref", "refs/remotes/origin/main", first);
   let s = send("scan");
+  send("type", { key: "工具/Docker/a", value: "专题" });
+  assert.equal(send("scan").items.find((x) => x.name === "a").type, "专题");
+  send("type", { key: "工具/Docker/a", value: "自动" });
+  assert.equal(send("scan").items.find((x) => x.name === "a").type, "文章");
   assert.equal(s.assets.find((x) => x.count === 2).duplicate, true);
   send("clean", { files: ["工具/Docker/assets/sample.png"] }, true);
   assert.equal(s.items.find((x) => x.key === "工具/Docker").type, "专题");

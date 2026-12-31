@@ -96,6 +96,7 @@ function gitState(fetch = false) {
           : "修改",
     ]),
   );
+  const gitDir = git("rev-parse", "--absolute-git-dir");
   const locked = [
     "rebase-merge",
     "rebase-apply",
@@ -104,7 +105,7 @@ function gitState(fetch = false) {
     "REVERT_HEAD",
     "BISECT_LOG",
     "index.lock",
-  ].some((f) => exists(git("rev-parse", "--git-path", f)));
+  ].some((f) => exists(path.join(gitDir, f)));
   let offline = false;
   if (fetch)
     try {
@@ -203,10 +204,10 @@ const sorted = (o) =>
   Object.fromEntries(
     Object.entries(o).sort(([a], [b]) => a.localeCompare(b, "en")),
   );
-function scan(fetch = false) {
+function scan(fetch = false, structureOnly = false) {
   for (const f of config)
     if (exists(f)) check(!fs.lstatSync(f).isSymbolicLink(), "配置不能是链接");
-  const state = gitState(fetch);
+  const state = structureOnly ? null : gitState(fetch);
   const types = parseTypes(exists(structure) ? read(structure) : "");
   let seq = exists(order)
     ? read(order)
@@ -219,11 +220,12 @@ function scan(fetch = false) {
     new Set(Object.values(ids)).size === Object.keys(ids).length,
     "笔记 ID 重复",
   );
-  const old = git("ls-tree", "--name-only", "HEAD", meta)
-    ? JSON.parse(git("show", "HEAD:" + meta))
-    : {};
+  const old =
+    !structureOnly && git("ls-tree", "--name-only", "HEAD", meta)
+      ? JSON.parse(git("show", "HEAD:" + meta))
+      : {};
   const from = new Map(Object.entries(old).map(([k, v]) => [v, k]));
-  const dates = articleDates(path.resolve("my-blog"));
+  const dates = structureOnly ? {} : articleDates(path.resolve("my-blog"));
   const nodes = new Map(),
     resources = new Map(),
     links = new Map(),
@@ -233,7 +235,7 @@ function scan(fetch = false) {
     total = 0;
   walk(base, (key, folder) => {
     if (asset.test(key + "/")) {
-      if (folder) return;
+      if (folder || structureOnly) return;
       const file = disk(key),
         length = fs.statSync(file).size;
       total += length;
@@ -267,6 +269,10 @@ function scan(fetch = false) {
       return;
     }
     check(!n.file, "同名文档 " + key);
+    if (structureOnly) {
+      n.file = key;
+      return;
+    }
     const text = read(disk(key)),
       f = "posts/" + key;
     texts.set(key, text);
@@ -317,7 +323,7 @@ function scan(fetch = false) {
       a.name.localeCompare(b.name, "zh-CN", { numeric: true }),
   );
   for (const n of items) {
-    n.type = n.folder ? kind(n.key, types) : "文章";
+    n.type = n.folder || types.has(n.key) ? kind(n.key, types) : "文章";
     n.custom = types.has(n.key);
     n.id = ids["posts/" + n.file] || "";
   }
@@ -563,7 +569,11 @@ function validate() {
   }
 }
 function main(q) {
-  let s = scan(["commit", "push", "refresh"].includes(q.op));
+  if (q.op === "remote") return gitState(true);
+  let s = scan(
+    ["commit", "push", "refresh"].includes(q.op),
+    ["sort", "type"].includes(q.op),
+  );
   const n = s.nodes.get(q.key);
   const state = s.state;
   switch (q.op) {
@@ -585,7 +595,7 @@ function main(q) {
           .map(([k]) => k.replace(md, "")),
       };
     case "type":
-      check(n?.folder, "请选择文件夹");
+      check(n, "请选择笔记或文件夹");
       if (q.value === "自动") s.types.delete(n.key);
       else {
         check(["分类", "专题", "章节"].includes(q.value), "类型错误");
