@@ -56,14 +56,14 @@ public partial class MainWindow : Window
                     w.ShowStats(); w.ShowAssets(""); w.Browse("");
                     await w.Dispatcher.InvokeAsync(() => w.UpdateLayout(), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                     w.CheckDragGestures();
-                    var roots = w.Tree.Items.Cast<TreeViewItem>().Select(t => (Item)t.Tag).ToArray();
-                    if (!roots.SequenceEqual(w.data.items.Where(n => n.Parent == ""))) throw new Exception("根目录项目不完整");
-                    foreach (var n in roots.Where(n => !n.folder))
-                    {
-                        w.ShowTreeItem(n);
-                        if (w.Selected != n) throw new Exception("无法定位独立文章");
-                    }
-                    w.Browse(""); w.UpdateLayout();
+                    var root = w.Tree.Items.Cast<TreeViewItem>().Single();
+                    if (root.Header.ToString() != "posts" || !root.IsExpanded ||
+                       !root.Items.Cast<TreeViewItem>().Select(t => (Item)t.Tag).SequenceEqual(w.data.items.Where(n => n.folder && n.Parent == "")))
+                        throw new Exception("根目录树不正确");
+                    if (root.Items.Count > 0) w.Browse(((Item)((TreeViewItem)root.Items[0]).Tag).key);
+                    root.IsSelected = true; w.UpdateLayout();
+                    if (!w.Table.Items.Cast<Item>().SequenceEqual(w.data.items.Where(n => n.Parent == "")))
+                        throw new Exception("根目录表格缺少笔记");
                     if (w.Table.Columns[1] is not DataGridTemplateColumn) throw new Exception("类型列缺少选择器");
                     var image = new System.Windows.Media.Imaging.RenderTargetBitmap((int)w.ActualWidth, (int)w.ActualHeight, 96, 96, PixelFormats.Pbgra32);
                     image.Render((Visual)w.Content);
@@ -85,7 +85,8 @@ public partial class MainWindow : Window
     }
     Snapshot data = null!;
     string current = "", mode = "notes", filter = "", url = "";
-    bool busy, building, publishing;
+    bool busy, building, publishing, filtered;
+    readonly Dictionary<string, TreeViewItem> folders = new();
     Item? Selected => Table.SelectedItem as Item;
     static Brush ColorOf(string c) => (Brush)new BrushConverter().ConvertFromString(c)!;
     static string FileAt(string k) => Path.Combine(Root, "posts", k.Replace('/', '\\'));
@@ -106,7 +107,7 @@ public partial class MainWindow : Window
         AddHandler(Mouse.LostMouseCaptureEvent, new MouseEventHandler((_, _) => CancelPress()), true);
         Deactivated += (_, _) => CancelPress();
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) CancelPress(); };
-        foreach (var el in new Control[] { Tree, Table, Home })
+        foreach (var el in new Control[] { Tree, Table })
         {
             el.PreviewDragOver += Over; el.PreviewDrop += DropIt;
             el.PreviewDragLeave += (_, _) => ClearDrag();
@@ -114,13 +115,9 @@ public partial class MainWindow : Window
         }
         Tree.PreviewMouseLeftButtonUp += (_, e) =>
         {
-            if (!busy && Ancestor<TreeViewItem>(e.OriginalSource)?.Tag is Item n &&
-                (mode != "notes" || n.folder && current != n.key || !n.folder && Selected != n)) ShowTreeItem(n);
-        };
-        Tree.MouseDoubleClick += (_, e) =>
-        {
-            if (!busy && Ancestor<TreeViewItem>(e.OriginalSource)?.Tag is Item { folder: false } n)
-            { e.Handled = true; Open("notepad.exe", FileAt(n.file)); }
+            if (!busy && Ancestor<ToggleButton>(e.OriginalSource) == null &&
+                Ancestor<TreeViewItem>(e.OriginalSource)?.Tag is Item n &&
+                (mode != "notes" || current != n.key || filtered)) Browse(n.key);
         };
         var previousBranch = "";
         var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
@@ -199,16 +196,18 @@ public partial class MainWindow : Window
         data = d.Deserialize<Snapshot>()!;
         GitInfo.Text = data.state.info; GitInfo.ToolTip = GitInfo.Text;
         Status.Text = $"共 {data.items.Count(x => x.file != "")} 篇   ·   " + (data.state.flags.Count == 0 ? "没有待提交的文件" : "") + string.Join("     ", data.state.flags.Values.GroupBy(x => x).Select(g => g.Key + " " + g.Count()));
-        building = true; Tree.Items.Clear();
+        building = true; Tree.Items.Clear(); folders.Clear();
         void Fill(ItemCollection list, string parent)
         {
-            foreach (var x in data.items.Where(x => x.Parent == parent && (x.folder || parent == "")))
+            foreach (var x in data.items.Where(x => x.Parent == parent && x.folder))
             {
-                var t = new TreeViewItem { Header = x.folder ? x.name : "▤  " + x.name, Tag = x, ToolTip = x.key + "  ·  " + x.Kind, IsSelected = x.key == current };
-                list.Add(t); if (x.folder) Fill(t.Items, x.key);
+                var t = new TreeViewItem { Header = x.name, Tag = x, ToolTip = x.key + "  ·  " + x.Kind, IsSelected = x.key == current };
+                folders.Add(x.key, t); list.Add(t); Fill(t.Items, x.key);
             }
         }
-        Fill(Tree.Items, ""); building = false;
+        var root = new TreeViewItem { Header = "posts", Tag = new Item("", "posts", folder: true), IsExpanded = true, ToolTip = "根目录 · 管理顶层笔记和文件夹" };
+        Tree.Items.Add(root); folders.Add("", root);
+        Fill(root.Items, ""); building = false;
         if (!data.items.Any(x => x.key == current && x.folder)) current = "";
         if (mode == "stats") ShowStats(); else if (mode == "assets") ShowAssets(filter); else Browse(current);
     }
@@ -239,15 +238,7 @@ public partial class MainWindow : Window
         });
     }
     void RefreshClick(object s, RoutedEventArgs e) => _ = Do(() => Refresh(true));
-    void TreeChange(object s, RoutedPropertyChangedEventArgs<object> e) { if (!building && Tree.SelectedItem is TreeViewItem { Tag: Item n }) ShowTreeItem(n); }
-    void ShowTreeItem(Item n)
-    {
-        if (n.folder) { Browse(n.key); return; }
-        Browse(n.Parent);
-        Table.SelectedItem = n;
-        Table.ScrollIntoView(n);
-    }
-    void RootClick(object s, RoutedEventArgs e) { if (!busy && data != null) Browse(""); }
+    void TreeChange(object s, RoutedPropertyChangedEventArgs<object> e) { if (!building && Tree.SelectedItem is TreeViewItem { Tag: Item n }) Browse(n.key); }
     void AssetsClick(object s, RoutedEventArgs e) { if (!busy && data != null) ShowAssets(""); }
     void StatsClick(object s, RoutedEventArgs e) { if (!busy && data != null) ShowStats(); }
     void Page(string view, string title)
@@ -300,7 +291,13 @@ public partial class MainWindow : Window
     }
     void Browse(string k, IEnumerable<Item>? result = null, string label = "")
     {
-        current = k; Page("notes", result != null ? label : k == "" ? "全部笔记" : "posts  /  " + k.Replace("/", "  /  "));
+        filtered = result != null;
+        if (folders.TryGetValue(k, out var target) && !target.IsSelected)
+        {
+            building = true;
+            try { target.IsSelected = true; } finally { building = false; }
+        }
+        current = k; Page("notes", result != null ? label : k == "" ? "posts" : "posts  /  " + k.Replace("/", "  /  "));
         Tool("↑ 上级", () => Browse(k.Contains('/') ? k[..k.LastIndexOf('/')] : ""));
         Tool("导入文件", () => Import(false)); Tool("导入目录", () => Import(true));
         Tool("新建笔记", () => Create(false)); Tool("新建目录", () => Create(true));
@@ -418,7 +415,7 @@ public partial class MainWindow : Window
             Table.ContextMenu?.IsOpen == true || Ancestor<ButtonBase>(e.OriginalSource) != null) return;
         if (Ancestor<DataGridRow>(e.OriginalSource)?.Item is Item row)
             pending = (Table, row, e.GetPosition(this));
-        else if (Ancestor<TreeViewItem>(e.OriginalSource)?.Tag is Item node)
+        else if (Ancestor<TreeViewItem>(e.OriginalSource)?.Tag is Item node && node.key.Length > 0)
             pending = (Tree, node, e.GetPosition(this));
     }
     Item? TakeDrag(Control owner, Point position, bool leftOnly)
@@ -543,7 +540,7 @@ public partial class MainWindow : Window
         var plan = Plan(sender, e, out _, out _, out _); ClearDrag(); e.Handled = true;
         if (plan != null) _ = Change(plan);
     }
-    void Help(object s, RoutedEventArgs e) => MessageBox.Show(this, "拖入空白处或目录以增量导入。单个文件拖到文章上直接替换文件名与内容，保留身份。父文档可右键导入替换。\n\n内部拖到文件夹中间移动，拖到行上沿或下沿排序。拖到左侧 posts 返回根目录。Esc 取消。\n\n双击名称打开，单击类型列选择分类、专题、章节或恢复自动判断或用记事本编辑，F2 重命名，Delete 移入系统回收站。外部改动后点刷新。\n\n提交并推送会同步 main。点击发布才会运行 GitHub Actions。非 main、分离 HEAD、冲突、暂存或落后时请用 Git 处理。", "操作说明");
+    void Help(object s, RoutedEventArgs e) => MessageBox.Show(this, "拖入空白处或目录以增量导入。单个文件拖到文章上直接替换文件名与内容，保留身份。父文档可右键导入替换。\n\n内部拖到文件夹中间移动，拖到行上沿或下沿排序。点击左侧 posts 管理顶层笔记和类型，拖到 posts 可移回根目录。Esc 取消。\n\n双击名称打开，单击类型列选择分类、专题、章节或恢复自动判断或用记事本编辑，F2 重命名，Delete 移入系统回收站。外部改动后点刷新。\n\n提交并推送会同步 main。点击发布才会运行 GitHub Actions。非 main、分离 HEAD、冲突、暂存或落后时请用 Git 处理。", "操作说明");
     void CommitClick(object s, RoutedEventArgs e)
     {
         var issues = data.assets.Count(a => a.status == "失效");
