@@ -164,6 +164,18 @@ public partial class MainWindow : Window
         AddHandler(Mouse.LostMouseCaptureEvent, new MouseEventHandler((_, _) => CancelPress()), true);
         Deactivated += (_, _) => CancelPress();
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) CancelPress(); };
+        // Keep an external file drag alive across the gap between the table and toolbar.
+        bool insideWorkspace = false;
+        NotePane.PreviewDragEnter += (_, _) => insideWorkspace = true;
+        NotePane.PreviewDragLeave += (_, _) =>
+        {
+            insideWorkspace = false;
+            if (activeDrag == null) Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background,
+                new Action(() => { if (!insideWorkspace && highlighted == null) RestoreTree(); }));
+        };
+        NotePane.DragEnter += RejectDrop;
+        NotePane.DragOver += RejectDrop;
+        NotePane.Drop += (_, e) => { RejectDrop(NotePane, e); ClearDrag(); RestoreTree(); };
         foreach (var el in new Control[] { Tree, Table })
         {
             el.PreviewDragEnter += Over; el.PreviewDragOver += Over; el.PreviewDrop += DropIt;
@@ -171,7 +183,7 @@ public partial class MainWindow : Window
             {
                 ClearDrag();
                 // WPF also raises DragLeave between child visuals inside the tree.
-                if (activeDrag == null) Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background,
+                if (el == Tree && activeDrag == null) Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background,
                     new Action(() => { if (highlighted == null && !Table.IsMouseOver) RestoreTree(); }));
             };
             el.PreviewMouseMove += Drag;
@@ -323,10 +335,16 @@ public partial class MainWindow : Window
         Table.Visibility = view == "stats" ? Visibility.Collapsed : Visibility.Visible;
         Stats.Visibility = view == "stats" ? Visibility.Visible : Visibility.Collapsed;
     }
-    void Tool(string label, Action action)
+    static void RejectDrop(object sender, DragEventArgs e)
+    {
+        e.Effects = DragDropEffects.None;
+        e.Handled = true;
+    }
+    Button Tool(string label, Action action)
     {
         var b = new Button { Content = label, Margin = new Thickness(0, 0, 6, 5) };
         b.Click += (_, _) => action(); Tools.Children.Add(b);
+        return b;
     }
     void PickType(object sender, RoutedEventArgs e)
     {
@@ -380,7 +398,12 @@ public partial class MainWindow : Window
             finally { building = false; }
         }
         current = k; Page("notes", result != null ? label : k == "" ? "posts" : "posts  /  " + k.Replace("/", "  /  "));
-        Tool("↑ 上级", () => Browse(k.Contains('/') ? k[..k.LastIndexOf('/')] : ""));
+        upButton = Tool("↑ 上级", () => Browse(k.Contains('/') ? k[..k.LastIndexOf('/')] : ""));
+        upButton.AllowDrop = true;
+        upButton.PreviewDragEnter += Over;
+        upButton.PreviewDragOver += Over;
+        upButton.PreviewDragLeave += (_, _) => ClearDrag();
+        upButton.PreviewDrop += (_, e) => { RejectDrop(upButton, e); ClearDrag(); RestoreTree(); };
         Tool("导入文件", () => Import(false)); Tool("导入目录", () => Import(true));
         Tool("新建笔记", () => Create(false)); Tool("新建目录", () => Create(true));
         Tool("新增与修改", () => Browse("", data.items.Where(x => x.status != ""), "新增与修改"));
@@ -396,7 +419,7 @@ public partial class MainWindow : Window
         menu.Items.Add(new Separator());
         foreach (var t in new[] { "分类", "专题", "章节", "自动" }) Add("设为" + t, () => { if (Selected is { } n) _ = Change(new { op = "type", n.key, value = t }); });
         menu.Items.Add(new Separator()); Add("移到系统回收站    Delete", Delete);
-        Hint.Text = "拖到文件夹中心悬停进入   ·   行边缘排序   ·   拖到文章上替换   ·   Ctrl+Z 撤销";
+        Hint.Text = "悬停文件夹进入，悬停「上级」返回   ·   行边缘排序   ·   拖到文章上替换   ·   Ctrl+Z 撤销";
     }
     void ShowAssets(string f)
     {
@@ -588,6 +611,14 @@ public partial class MainWindow : Window
     readonly System.Windows.Threading.DispatcherTimer hoverTimer = new() { Interval = TimeSpan.FromMilliseconds(700) };
     readonly List<TreeViewItem> openedForDrag = new();
     Control? hovered;
+    Button upButton = null!;
+    bool returnedUp;
+    Item? ParentFolder()
+    {
+        var key = previewFolder?.key ?? current;
+        if (key == "" || !folders.TryGetValue(key, out var node)) return null;
+        return (node.Parent as TreeViewItem)?.Tag as Item;
+    }
     Item? previewFolder;
     System.Collections.IEnumerable? originalRows;
     string originalTitle = "", originalHint = "";
@@ -606,6 +637,7 @@ public partial class MainWindow : Window
     {
         var folder = target switch
         {
+            Button b when b == upButton && !returnedUp => ParentFolder(),
             TreeViewItem { IsExpanded: false, HasItems: true, Tag: Item t } => t,
             DataGridRow { Item: Item { folder: true } r } => r,
             _ => null
@@ -624,9 +656,10 @@ public partial class MainWindow : Window
         var folder = hoveredFolder;
         StopHover();
         if (busy || target == null || folder == null || !target.IsVisible || target != highlighted) return;
-        if (target is DataGridRow row)
+        if (target == upButton || target is DataGridRow)
         {
-            if (!ReferenceEquals(row.Item, folder)) return;
+            if (target is DataGridRow row && !ReferenceEquals(row.Item, folder)) return;
+            if (target == upButton && !ReferenceEquals(ParentFolder(), folder)) return;
             if (previewFolder == null)
             {
                 originalRows = Table.ItemsSource;
@@ -635,10 +668,15 @@ public partial class MainWindow : Window
             }
             previewFolder = folder;
             entryPoint = dragPosition;
-            ClearDrag();
-            TitleText.Text = "posts  /  " + folder.key.Replace("/", "  /  ");
+            if (target == upButton)
+            {
+                returnedUp = true;
+                tip.Text = "已返回上级  ·  移回列表继续拖动";
+            }
+            else ClearDrag();
+            TitleText.Text = folder.key == "" ? "posts" : "posts  /  " + folder.key.Replace("/", "  /  ");
             TitleText.ToolTip = TitleText.Text;
-            Hint.Text = "松开放入当前目录   ·   移到子文件夹并悬停即可继续进入   ·   Esc 取消";
+            Hint.Text = "在列表空白处松开放入当前目录   ·   悬停文件夹进入，悬停「上级」返回   ·   Esc 取消";
             Table.ItemsSource = data.items.Where(x => x.Parent == folder.key).ToArray();
             if (Table.Items.Count > 0) Table.ScrollIntoView(Table.Items[0]);
             return;
@@ -708,11 +746,24 @@ public partial class MainWindow : Window
             if (previewFolder != folder || Table.Items.Cast<Item>().Any(x => x.Parent != folder.key))
                 throw new Exception("右侧逐层展开失败");
         }
+        foreach (var parent in new[] { first.key, "" })
+        {
+            highlighted = upButton;
+            TrackHover(upButton);
+            await Task.Delay(850);
+            TrackHover(upButton);
+            if (previewFolder?.key != parent || hoverTimer.IsEnabled || Table.Items.Cast<Item>().Any(x => x.Parent != parent))
+                throw new Exception("悬停上级应只返回一层");
+            ClearDrag();
+        }
+        TrackHover(upButton);
+        if (hoverTimer.IsEnabled || TitleText.Text != "posts") throw new Exception("根目录不应继续返回");
         RestoreTree(); Table.UpdateLayout();
         if (Table.ItemsSource != original || previewFolder != null) throw new Exception("未恢复原始目录");
     }
     void ClearDrag()
     {
+        returnedUp = false;
         StopHover();
         popup.IsOpen = false;
         if (highlighted != null) { highlighted.ClearValue(Control.BorderThicknessProperty); highlighted.ClearValue(Control.BorderBrushProperty); highlighted = null; }
@@ -721,6 +772,12 @@ public partial class MainWindow : Window
     {
         text = "禁止放置"; color = "#B34047"; line = 0;
         if (busy || mode != "notes") return null;
+        if (sender == upButton)
+        {
+            text = returnedUp ? "已返回上级  ·  移回列表继续拖动" : ParentFolder() == null ? "已在 posts 根目录" : "悬停返回上级  ·  请保持按住鼠标";
+            color = "#2565CF";
+            return null;
+        }
         var row = Ancestor<DataGridRow>(e.OriginalSource);
         var n = row?.Item as Item ?? Ancestor<TreeViewItem>(e.OriginalSource)?.Tag as Item;
         var parent = sender == Table ? previewFolder?.key ?? current : "";
@@ -764,11 +821,11 @@ public partial class MainWindow : Window
         e.Effects = plan == null ? DragDropEffects.None : e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.Move;
         var p = e.GetPosition(this); tip.Text = text; tip.Background = ColorOf(color);
         popup.Child = tip; popup.PlacementTarget = this; popup.HorizontalOffset = p.X + 16; popup.VerticalOffset = p.Y + 20; popup.IsOpen = true;
-        var next = (Control?)Ancestor<DataGridRow>(e.OriginalSource) ?? Ancestor<TreeViewItem>(e.OriginalSource);
+        var next = sender == upButton ? upButton : (Control?)Ancestor<DataGridRow>(e.OriginalSource) ?? Ancestor<TreeViewItem>(e.OriginalSource);
         if (highlighted != null && highlighted != next) { highlighted.ClearValue(Control.BorderThicknessProperty); highlighted.ClearValue(Control.BorderBrushProperty); }
         highlighted = next;
         bool eligible = activeDrag != null || e.Data.GetDataPresent(DataFormats.FileDrop);
-        TrackHover(eligible && line == 0 && (next is TreeViewItem || (entryPoint == null && plan != null)) ? next : null);
+        TrackHover(eligible && line == 0 && (sender == upButton || next is TreeViewItem || (entryPoint == null && plan != null)) ? next : null);
         if (hovered is DataGridRow) tip.Text += "  ·  悬停进入";
         if (highlighted != null) { highlighted.BorderBrush = tip.Background; highlighted.BorderThickness = line == 0 ? new Thickness(2) : new Thickness(0, line < 0 ? 3 : 0, 0, line > 0 ? 3 : 0); }
     }
@@ -777,7 +834,7 @@ public partial class MainWindow : Window
         var plan = Plan(sender, e, out _, out _, out _); ClearDrag(); RestoreTree(); e.Handled = true;
         if (plan != null) _ = Change(plan);
     }
-    void Help(object s, RoutedEventArgs e) => MessageBox.Show(this, "拖入空白处或目录以增量导入。单个文件拖到文章上直接替换文件名与内容，保留身份。父文档可右键导入替换。\n\n内部拖到文件夹中间移动，拖到行上沿或下沿排序。点击左侧 posts 管理顶层笔记和类型，拖到 posts 可移回根目录。拖动时悬停右侧文件夹行中间约 0.7 秒可逐层进入，左侧目录也可临时展开。Esc 取消。\n\n双击名称打开，单击类型列选择分类、专题、章节或恢复自动判断或用记事本编辑，F2 重命名，Delete 移入系统回收站。外部改动后点刷新。\n\n撤销修改（Ctrl+Z）逐步恢复管理器操作，提交后清空。提交并推送会同步 main。点击发布才会运行 GitHub Actions。非 main、分离 HEAD、冲突、暂存或落后时请用 Git 处理。", "操作说明");
+    void Help(object s, RoutedEventArgs e) => MessageBox.Show(this, "拖入空白处或目录以增量导入。单个文件拖到文章上直接替换文件名与内容，保留身份。父文档可右键导入替换。\n\n内部拖到文件夹中间移动，拖到行上沿或下沿排序。点击左侧 posts 管理顶层笔记和类型，拖到 posts 可移回根目录。拖动时悬停右侧文件夹行中间约 0.7 秒可逐层进入，悬停「上级」约 0.7 秒返回一层，移开再悬停可继续返回。左侧目录也可临时展开。Esc 取消。\n\n双击名称打开，单击类型列选择分类、专题、章节或恢复自动判断或用记事本编辑，F2 重命名，Delete 移入系统回收站。外部改动后点刷新。\n\n撤销修改（Ctrl+Z）逐步恢复管理器操作，提交后清空。提交并推送会同步 main。点击发布才会运行 GitHub Actions。非 main、分离 HEAD、冲突、暂存或落后时请用 Git 处理。", "操作说明");
     void CommitClick(object s, RoutedEventArgs e)
     {
         var issues = data.assets.Count(a => a.status == "失效");

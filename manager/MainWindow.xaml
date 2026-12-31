@@ -64,7 +64,7 @@
 </TreeView.Resources>
 </TreeView>
 </DockPanel></Border>
-<Grid Margin="22,20,22,14">
+<Grid Name="NotePane" Margin="22,20,22,14" Background="Transparent" AllowDrop="True">
 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
 <DockPanel Margin="0,0,0,17">
 <Button DockPanel.Dock="Right" Content="操作说明" Click="Help"/>
