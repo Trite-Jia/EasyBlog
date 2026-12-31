@@ -1,0 +1,122 @@
+<!-- Install before first paint so both documents can share the moving topic row. -->
+<script is:inline>
+  (() => {
+    const root = document.documentElement;
+    const key = "easyblog:topic";
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    function prepare(url, transition) {
+      if (reduced.matches) transition = null;
+      const panel = document.querySelector(".reading-tree[open] .tree-scroll");
+      if (!panel) return;
+      const path = new URL(url, location.href).pathname;
+      const topic = [...panel.querySelectorAll("li[data-topic]")].find(
+        (li) => new URL(li.dataset.topic, location.href).pathname === path,
+      );
+      if (!topic || topic.dataset.topic === panel.dataset.root) return;
+      const row = topic.querySelector("summary, a");
+      const rect = row.getBoundingClientRect(),
+        bounds = panel.getBoundingClientRect();
+      if (
+        !rect.height ||
+        rect.bottom < Math.max(0, bounds.top) ||
+        rect.top > Math.min(innerHeight, bounds.bottom)
+      )
+        return;
+      try {
+        sessionStorage.setItem(
+          key,
+          JSON.stringify({ path, time: Date.now(), x: rect.x, y: rect.y }),
+        );
+      } catch {
+        return;
+      }
+      if (transition) {
+        row.dataset.moving = "";
+        root.dataset.reroot = "";
+        transition.finished.finally(() => {
+          delete row.dataset.moving;
+          delete root.dataset.reroot;
+        });
+      }
+    }
+    if ("onpageswap" in window) {
+      addEventListener("pageswap", (e) => {
+        if (e.activation?.entry)
+          prepare(e.activation.entry.url, e.viewTransition);
+      });
+    } else {
+      document.addEventListener("click", (e) => {
+        const a = e.target.closest("a");
+        if (
+          a &&
+          !e.defaultPrevented &&
+          !e.button &&
+          !e.ctrlKey &&
+          !e.metaKey &&
+          !e.shiftKey &&
+          !e.altKey
+        )
+          prepare(a.href);
+      });
+    }
+    function arrive(transition) {
+      let from;
+      try {
+        from = JSON.parse(sessionStorage.getItem(key));
+        sessionStorage.removeItem(key);
+      } catch {
+        return;
+      }
+      if (
+        !from ||
+        !from.path ||
+        from.path !== location.pathname ||
+        Date.now() - from.time > 10000
+      )
+        return;
+      const tree = document.querySelector(".reading-tree");
+      const panel = tree?.querySelector(".tree-scroll");
+      const topic = panel?.querySelector(":scope > ul > li[data-topic]");
+      if (!topic || topic.dataset.topic !== panel.dataset.root) return;
+      const row = topic.querySelector("summary, a");
+      if (transition && !reduced.matches) root.dataset.reroot = "";
+      tree.dataset.arriving = "";
+      tree.open = true;
+      panel.scrollTop = 0;
+      if (reduced.matches) return;
+      if (transition) {
+        row.dataset.moving = "";
+        transition.finished.finally(() => {
+          delete row.dataset.moving;
+          delete root.dataset.reroot;
+        });
+      } else {
+        const rect = row.getBoundingClientRect();
+        row.animate(
+          [
+            {
+              transform:
+                "translate(" +
+                (from.x - rect.x) +
+                "px," +
+                (from.y - rect.y) +
+                "px)",
+            },
+            { transform: "none" },
+          ],
+          { duration: 350, easing: "ease-in-out" },
+        );
+        topic.querySelector("ul")?.animate(
+          [
+            { opacity: 0, clipPath: "inset(0 0 100%)" },
+            { opacity: 1, clipPath: "inset(0)" },
+          ],
+          { delay: 350, duration: 230, fill: "backwards" },
+        );
+      }
+    }
+    if ("onpagereveal" in window)
+      addEventListener("pagereveal", (e) => arrive(e.viewTransition));
+    else document.addEventListener("DOMContentLoaded", () => arrive());
+  })();
+</script>

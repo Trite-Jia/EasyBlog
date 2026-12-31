@@ -16,9 +16,40 @@ function switchMode(change = false) {
   }
 }
 switchMode();
-theme.onclick = () => switchMode(true);
+const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+let wiping = false;
+theme.onclick = async () => {
+  if (wiping) return;
+  if (reduced.matches || !document.startViewTransition) return switchMode(true);
+  const rect = theme.getBoundingClientRect();
+  const x = rect.left + rect.width / 2,
+    y = rect.top + rect.height / 2;
+  const radius = Math.hypot(
+    Math.max(innerWidth - x, x),
+    Math.max(innerHeight - y, y),
+  );
+  wiping = true;
+  root.dataset.wipe = "";
+  root.style.setProperty("--origin", x + "px " + y + "px");
+  root.style.setProperty("--radius", radius + "px");
+  try {
+    await document.startViewTransition(() => switchMode(true)).finished;
+  } finally {
+    delete root.dataset.wipe;
+    wiping = false;
+  }
+};
+const categories = document.querySelector<HTMLDetailsElement>("#categories")!;
+document.addEventListener("click", (e) => {
+  if (!categories.contains(e.target as Node)) categories.open = false;
+});
+categories.addEventListener("focusout", (e) => {
+  if (e.relatedTarget && !categories.contains(e.relatedTarget as Node))
+    categories.open = false;
+});
 const menu = document.querySelector<HTMLButtonElement>("#menu")!;
 menu.onclick = () => {
+  categories.open = false;
   menu.ariaExpanded = String(
     document.querySelector("#nav")!.classList.toggle("open"),
   );
@@ -109,7 +140,17 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
     openSearch();
   }
-  if (e.key === "Escape" && menu.ariaExpanded === "true") menu.click();
+  if (e.key === "Escape" && dialog.open) {
+    e.preventDefault();
+    dialog.close();
+    return;
+  }
+  if (e.key === "Escape") {
+    if (categories.open) {
+      categories.open = false;
+      categories.querySelector("summary")!.focus();
+    } else if (menu.ariaExpanded === "true") menu.click();
+  }
   if (!dialog.open) return;
   const links = [...results.querySelectorAll("a")];
   if (e.key === "Enter" && document.activeElement === input) {

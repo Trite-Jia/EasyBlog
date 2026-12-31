@@ -1,0 +1,285 @@
+#categories {
+  position: relative;
+}
+#categories summary {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+#categories summary::-webkit-details-marker {
+  display: none;
+}
+#categories summary svg {
+  transition: transform 0.18s;
+}
+#categories[open] summary svg {
+  transform: rotate(180deg);
+}
+#categories[open] summary,
+#categories summary:hover {
+  color: var(--accent);
+}
+.category-panel {
+  position: absolute;
+  top: calc(100% - 4px);
+  left: -22px;
+  width: 252px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 14px 42px #0002;
+  padding: 7px;
+  max-height: 60dvh;
+  overflow: auto;
+}
+.category-panel a {
+  padding: 10px 12px;
+  gap: 10px;
+  border-radius: 7px;
+  overflow-wrap: anywhere;
+}
+.category-panel a:hover,
+.category-panel a:focus-visible {
+  background: var(--wash);
+}
+.category-panel svg {
+  flex: none;
+  color: var(--accent);
+}
+.category-panel small {
+  margin-left: auto;
+  color: var(--muted);
+  white-space: nowrap;
+  font-size: 12px;
+}
+.category-panel a:last-child {
+  justify-content: space-between;
+  margin-top: 4px;
+  border-top: 1px solid var(--line);
+  color: var(--accent);
+  font-size: 13px;
+}
+@media (max-width: 840px) {
+  #nav {
+    margin-left: 24px;
+    gap: 18px;
+  }
+}
+@media (max-width: 740px) {
+  #nav {
+    margin: 0;
+    gap: 0;
+  }
+  #categories {
+    position: static;
+  }
+  .category-panel {
+    left: auto;
+    right: 5vw;
+    width: min(90vw, 320px);
+    top: 100%;
+  }
+}
+#zoom img {
+  transform-origin: top left;
+}
+.codebar button:has(.copied) {
+  color: var(--green);
+}
+.codebar button {
+  min-width: 68px;
+  justify-content: flex-end;
+}
+.rows h3,
+.topic-list strong {
+  width: fit-content;
+  background: linear-gradient(currentColor, currentColor) left bottom/0 1px
+    no-repeat;
+  transition:
+    background-size 0.22s,
+    transform 0.22s;
+}
+:is(.rows, .topic-list) a:is(:hover, :focus-visible) :is(h3, strong) {
+  color: var(--accent);
+  background-size: 100% 1px;
+}
+.reading-tree > summary::after {
+  transition: transform 0.18s;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #bar {
+    view-transition-name: navbar;
+  }
+  ::view-transition-group(*) {
+    animation-duration: 280ms;
+  }
+  ::view-transition-new(root) {
+    animation: page-in 0.31s ease-out both;
+  }
+  @keyframes page-in {
+    from {
+      opacity: 0;
+      translate: 0 10px;
+    }
+  }
+  main > .wrap:not(.reader),
+  .reader article {
+    animation: enter 0.3s ease-out;
+  }
+  .feature,
+  .recent .rows a,
+  .recent .topic-list a {
+    animation: rise 0.35s ease-out backwards;
+  }
+  @keyframes rise {
+    from {
+      opacity: 0;
+      translate: 0 10px;
+    }
+  }
+  :is(.featured, .recent .rows, .recent .topic-list) > a:nth-child(2) {
+    animation-delay: 50ms;
+  }
+  .recent a:nth-child(3) {
+    animation-delay: 90ms;
+  }
+  .recent a:nth-child(4) {
+    animation-delay: 130ms;
+  }
+  .recent a:nth-child(n + 5) {
+    animation-delay: 170ms;
+  }
+  #progress {
+    transition: transform 95ms linear;
+  }
+  #topBtn:not([hidden]),
+  .category-panel,
+  nav.open {
+    animation: rise 0.19s ease-out;
+  }
+  #palette[open] {
+    animation: pop 0.21s ease-out;
+  }
+  @keyframes pop {
+    from {
+      opacity: 0;
+      transform: scale(0.97) translateY(-8px);
+    }
+  }
+  dialog[open]::backdrop {
+    animation: fade 0.2s ease-out;
+  }
+  @keyframes fade {
+    from {
+      opacity: 0;
+    }
+  }
+  .brand:is(:hover, :focus-visible) path {
+    animation: peak 0.47s ease-in-out;
+  }
+  .brand:is(:hover, :focus-visible) path + path {
+    animation-delay: 90ms;
+  }
+  @keyframes peak {
+    45% {
+      transform: translateY(-4px);
+    }
+  }
+  .codebar button svg {
+    animation: check-in 0.23s ease-out;
+  }
+  @keyframes check-in {
+    from {
+      opacity: 0;
+      transform: scale(0.65) rotate(-18deg);
+    }
+  }
+  :is([data-node], .reading-tree) {
+    interpolate-size: allow-keywords;
+  }
+  :is([data-node], .reading-tree)::details-content {
+    block-size: 0;
+    overflow: clip;
+    opacity: 0;
+    transition:
+      block-size 0.22s ease,
+      opacity 0.18s,
+      content-visibility 0.22s allow-discrete;
+  }
+  :is([data-node], .reading-tree)[open]::details-content {
+    block-size: auto;
+    opacity: 1;
+  }
+  /* Keep navigation and the old topic's siblings separate from the moving row. */
+  [data-reroot] .reading-tree::details-content,
+  [data-reroot] [data-node]::details-content {
+    transition: none;
+  }
+  :root[data-reroot]::view-transition-old(root) {
+    animation: fade 110ms ease-in reverse both;
+  }
+  :root[data-reroot]::view-transition-new(root) {
+    animation: page-in 280ms 95ms ease-out both;
+  }
+  [data-reroot] .reading-tree > summary {
+    view-transition-name: tree-heading;
+  }
+  [data-reroot] .tree-scroll {
+    view-transition-name: branch;
+  }
+  [data-moving] {
+    view-transition-name: topic;
+  }
+  :root[data-reroot]::view-transition-group(topic) {
+    animation-duration: 360ms;
+    animation-delay: 115ms;
+    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    z-index: 4;
+  }
+  :root[data-reroot]::view-transition-old(branch) {
+    animation: fade 110ms ease-in reverse both;
+  }
+  :root[data-reroot]::view-transition-new(branch) {
+    animation: unfold 240ms 470ms ease-out both;
+  }
+  :root[data-reroot]::view-transition-group(branch) {
+    animation-duration: 460ms;
+  }
+  @keyframes unfold {
+    from {
+      opacity: 0;
+      clip-path: inset(0 0 100%);
+    }
+    to {
+      opacity: 1;
+      clip-path: inset(0);
+    }
+  }
+  :root[data-wipe] * {
+    transition: none !important;
+    view-transition-name: none !important;
+  }
+  :root[data-wipe]::view-transition-old(root),
+  :root[data-wipe]::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+  }
+  :root[data-wipe]::view-transition-new(root) {
+    animation: spread 0.48s cubic-bezier(0.35, 0, 0.25, 1) both;
+  }
+  @keyframes spread {
+    from {
+      clip-path: circle(0 at var(--origin));
+    }
+    to {
+      clip-path: circle(var(--radius) at var(--origin));
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}

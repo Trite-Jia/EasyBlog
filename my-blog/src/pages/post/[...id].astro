@@ -6,7 +6,14 @@ import { readingOrder } from "../../lib/tree";
 import { pages, posts, localTime } from "../../lib/posts";
 import { render } from "../../lib/render";
 import { url, profile } from "../../config";
-import { ArrowLeft, Clock3, CalendarDays, List, Link } from "@lucide/astro";
+import {
+  ArrowLeft,
+  Clock3,
+  CalendarDays,
+  List,
+  Link,
+  Check,
+} from "@lucide/astro";
 import "katex/dist/katex.min.css";
 import "../../reading.css";
 export function getStaticPaths() {
@@ -43,7 +50,12 @@ const g = profile.giscus;
           {reading.position + 1} / {reading.total}
         </small>
       </summary>
-      <div class="tree-scroll">
+      <div
+        class="tree-scroll"
+        data-root={
+          reading.roots.length === 1 ? reading.roots[0].post?.href : undefined
+        }
+      >
         <Tree nodes={reading.roots} current={reading.current} />
       </div>
     </details>
@@ -130,6 +142,10 @@ const g = profile.giscus;
     <Link size={18} aria-hidden="true" />
   </template>
   <div id="heading-status" role="status"></div>
+  <template id="copied">
+    <Check size={16} class="copied" />
+    已复制
+  </template>
   <template id="copy">
     <svg
       width="15"

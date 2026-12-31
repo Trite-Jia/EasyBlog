@@ -14,13 +14,13 @@ function locateCurrent() {
     }
   }
 }
-function layoutTree() {
-  tree.open = wide.matches;
+function layoutTree(initial = false) {
+  tree.open = wide.matches || (initial && tree.hasAttribute("data-arriving"));
   requestAnimationFrame(locateCurrent);
 }
 tree.addEventListener("toggle", locateCurrent);
-wide.addEventListener("change", layoutTree);
-layoutTree();
+wide.addEventListener("change", () => layoutTree());
+layoutTree(true);
 function track() {
   progress.style.transform =
     "scaleX(" +
@@ -66,15 +66,51 @@ article
     heading.append(button);
   });
 const zoom = document.querySelector<HTMLDialogElement>("#zoom")!;
-zoom.onclick = () => zoom.close();
+const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+const enlarged = zoom.querySelector("img")!;
+let source: HTMLImageElement | undefined;
+let zoomAnimation: Animation | undefined;
+function zoomFrame(img: HTMLImageElement) {
+  const from = img.getBoundingClientRect(),
+    to = enlarged.getBoundingClientRect();
+  return {
+    transform: `translate(${from.left - to.left}px,${from.top - to.top}px) scale(${from.width / to.width},${from.height / to.height})`,
+  };
+}
+async function dismiss() {
+  if (source && !reduced.matches && enlarged.offsetWidth) {
+    const start = getComputedStyle(enlarged).transform;
+    zoomAnimation?.cancel();
+    zoomAnimation = enlarged.animate(
+      [{ transform: start }, zoomFrame(source)],
+      { duration: 190, easing: "ease-in", fill: "forwards" },
+    );
+    await zoomAnimation.finished.catch(() => {});
+  }
+  zoom.close();
+  zoomAnimation?.cancel();
+  source = undefined;
+}
+zoom.onclick = dismiss;
+zoom.oncancel = (e) => {
+  e.preventDefault();
+  dismiss();
+};
 document.querySelectorAll<HTMLImageElement>(".prose img").forEach((img) => {
   img.loading = "lazy";
   if (img.closest("a")) return;
   img.tabIndex = 0;
   img.setAttribute("role", "button");
   img.onclick = () => {
-    zoom.querySelector("img")!.src = img.src;
+    source = img;
+    enlarged.src = img.currentSrc || img.src;
+    enlarged.alt = img.alt;
     zoom.showModal();
+    if (!reduced.matches && enlarged.offsetWidth)
+      zoomAnimation = enlarged.animate(
+        [zoomFrame(img), { transform: "none" }],
+        { duration: 260, easing: "cubic-bezier(.2,.7,.25,1)" },
+      );
   };
   img.onkeydown = (e) => {
     if (e.key === "Enter" || e.key === " ") {
@@ -103,10 +139,16 @@ document
     bar.setAttribute("data-pagefind-ignore", "");
     bar.textContent = pre.dataset.lang || pre.dataset.language || "text";
     button.append(template.content.cloneNode(true));
+    let resetTimer: number;
     button.onclick = async () => {
+      clearTimeout(resetTimer);
       try {
         await navigator.clipboard.writeText(text);
-        button.textContent = "已复制";
+        button.replaceChildren(
+          document
+            .querySelector<HTMLTemplateElement>("#copied")!
+            .content.cloneNode(true),
+        );
       } catch {
         const range = document.createRange();
         range.selectNodeContents(code);
@@ -114,7 +156,7 @@ document
         window.getSelection()?.addRange(range);
         button.textContent = "请手动复制";
       }
-      setTimeout(
+      resetTimer = window.setTimeout(
         () => button.replaceChildren(template.content.cloneNode(true)),
         1700,
       );

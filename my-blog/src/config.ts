@@ -6,6 +6,7 @@ export const profile = {
   nav: [
     ["首页", ""],
     ["文章", "articles/"],
+    ["分类", "categories/"],
     ["归档", "archive/"],
   ],
   featured: ["notes/Python/包与模块", "notes/工具/Docker"],

@@ -53,7 +53,7 @@ body {
 }
 main {
   flex: 1;
-  animation: enter 0.32s ease-out;
+  /* Keep the fixed reading tree outside transformed ancestors. */
 }
 @keyframes enter {
   from {
@@ -650,7 +650,7 @@ dialog::backdrop {
     font-size: 19px;
     gap: 6px;
   }
-  .brand img {
+  .brand .peaks {
     width: 29px;
   }
   #menu {

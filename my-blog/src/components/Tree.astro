@@ -1,6 +1,6 @@
 ---
 import { notes, type Branch } from "../lib/tree";
-import { ChevronRight } from "@lucide/astro";
+import { ChevronRight, CornerLeftUp } from "@lucide/astro";
 interface Props {
   nodes?: Branch[];
   current?: string;
@@ -10,7 +10,7 @@ const { nodes = notes.roots, current } = Astro.props;
 
 <ul>
   {nodes.map((item) => (
-    <li>
+    <li data-topic={item.post?.kind === "专题" ? item.post.href : undefined}>
       {item.children.length ? (
         <details
           data-node={item.key}
@@ -23,7 +23,13 @@ const { nodes = notes.roots, current } = Astro.props;
                 href={item.post.href}
                 aria-current={current === item.key ? "page" : undefined}
               >
-                {item.post.title}
+                <span>{item.post.title}</span>
+                {item.post.kind === "专题" && (
+                  <small title="打开后以此专题为阅读目录根节点">
+                    专题
+                    <CornerLeftUp size={12} />
+                  </small>
+                )}
               </a>
             ) : (
               item.name
@@ -36,7 +42,13 @@ const { nodes = notes.roots, current } = Astro.props;
           href={item.post?.href}
           aria-current={current === item.key ? "page" : undefined}
         >
-          {item.post?.title}
+          <span>{item.post?.title}</span>
+          {item.post?.kind === "专题" && (
+            <small title="打开后以此专题为阅读目录根节点">
+              专题
+              <CornerLeftUp size={12} />
+            </small>
+          )}
         </a>
       )}
     </li>
@@ -88,12 +100,50 @@ const { nodes = notes.roots, current } = Astro.props;
   a[aria-current] {
     font-weight: 700;
   }
-  summary :global(svg) {
+  [data-topic] > details > summary a,
+  [data-topic] > a {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--accent);
+    font-weight: 650;
+  }
+  small {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    flex: none;
+    font-size: 11px;
+    line-height: 18px;
+    padding: 0 5px;
+    border-radius: 4px;
+    color: var(--purple);
+    background: color-mix(in srgb, var(--purple) 13%, transparent);
+  }
+  :global(.tree-scroll[data-root])
+    > ul
+    > [data-topic]
+    > details
+    > summary
+    small {
+    color: var(--accent);
+    background: var(--wash);
+  }
+  :global(.tree-scroll[data-root])
+    > ul
+    > [data-topic]
+    > details
+    > summary
+    small
+    :global(svg) {
+    display: none;
+  }
+  summary > :global(svg) {
     flex: none;
     width: 20px;
     transition: transform 0.18s;
   }
-  details[open] > summary :global(svg) {
+  details[open] > summary > :global(svg) {
     transform: rotate(90deg);
   }
   summary::-webkit-details-marker {

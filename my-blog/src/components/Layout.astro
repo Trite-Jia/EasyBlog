@@ -8,11 +8,23 @@ import {
   X,
   Rss,
   ArrowUp,
+  ChevronDown,
+  FolderOpen,
+  ArrowUpRight,
 } from "@lucide/astro";
 import { profile, url, absolute, base } from "../config";
 import "@fontsource-variable/manrope";
 import "@fontsource/ibm-plex-mono/400.css";
 import "../style.css";
+import "../motion.css";
+import TopicMotion from "./TopicMotion.astro";
+import { posts, pages } from "../lib/posts";
+const categories = [...new Set(posts.map((p) => p.category))].sort((a, b) =>
+  a.localeCompare(b, "zh-CN"),
+);
+const folders = pages.filter(
+  (p) => p.kind === "分类" && !categories.includes(p.title),
+);
 const { title, description = profile.bio, article = false } = Astro.props;
 const full = title
   ? title + " · " + profile.brand
@@ -24,6 +36,7 @@ const current = Astro.url.pathname.slice(base.length);
 <html lang="zh-CN" data-theme="dark" data-base={base}>
   <head>
     <meta charset="utf-8" />
+    {article && <TopicMotion />}
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>{full}</title>
     <meta name="description" content={description} />
@@ -55,22 +68,63 @@ const current = Astro.url.pathname.slice(base.length);
     <header id="bar">
       <div class="wrap flex items-center">
         <a href={url()} class="brand flex items-center">
-          <img src={url("logo.svg")} width="34" height="34" alt="" />
+          <svg
+            class="peaks"
+            width="34"
+            height="34"
+            viewBox="0 0 40 40"
+            aria-hidden="true"
+          >
+            <path fill="#00bf70" d="M0 33 17 5l6 10-4 7-2-4-9 15Z" />
+            <path fill="#23e58a" d="M13 33 27 10l13 23h-9l-4-9-6 9Z" />
+          </svg>
           {profile.brand}
         </a>
         <nav id="nav">
-          {profile.nav.map(([name, path]) => (
-            <a
-              href={url(path)}
-              aria-current={
-                current === path || (article && path === "articles/")
-                  ? "page"
-                  : undefined
-              }
-            >
-              {name}
-            </a>
-          ))}
+          {profile.nav.map(([name, path]) =>
+            path === "categories/" ? (
+              <details id="categories">
+                <summary>
+                  {name}
+                  <ChevronDown size={14} />
+                </summary>
+                <div class="category-panel">
+                  {categories.map((c) => (
+                    <a
+                      href={url("articles/?category=" + encodeURIComponent(c))}
+                    >
+                      <FolderOpen size={16} />
+                      <span>{c}</span>
+                      <small>
+                        {posts.filter((p) => p.category === c).length} 篇
+                      </small>
+                    </a>
+                  ))}
+                  {folders.map((p) => (
+                    <a href={p.href}>
+                      <FolderOpen size={16} />
+                      <span>{p.title}</span>
+                      <small>{p.count} 篇</small>
+                    </a>
+                  ))}
+                  <a href={url("articles/")}>
+                    全部文章 <ArrowUpRight size={16} />
+                  </a>
+                </div>
+              </details>
+            ) : (
+              <a
+                href={url(path)}
+                aria-current={
+                  current === path || (article && path === "articles/")
+                    ? "page"
+                    : undefined
+                }
+              >
+                {name}
+              </a>
+            ),
+          )}
         </nav>
         <div class="actions flex items-center">
           <button class="search" data-search aria-label="搜索文章">
