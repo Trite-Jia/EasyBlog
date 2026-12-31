@@ -55,6 +55,7 @@ public partial class MainWindow : Window
                     if (!visible || w.Working.IsVisible) throw new Exception("操作动画状态错误");
                     w.ShowStats(); w.ShowAssets(""); w.Browse("");
                     await w.Dispatcher.InvokeAsync(() => w.UpdateLayout(), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                    w.CheckDragGestures();
                     if (w.Table.Columns[1] is not DataGridTemplateColumn) throw new Exception("类型列缺少选择器");
                     var image = new System.Windows.Media.Imaging.RenderTargetBitmap((int)w.ActualWidth, (int)w.ActualHeight, 96, 96, PixelFormats.Pbgra32);
                     image.Render((Visual)w.Content);
@@ -91,11 +92,17 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         PreviewKeyDown += (_, e) => { if (busy && e.Key != Key.System) e.Handled = true; };
+        // A popup may consume the click that dismisses it. Never reuse an earlier press.
+        AddHandler(Mouse.PreviewMouseDownEvent, new MouseButtonEventHandler(StartDrag), true);
+        AddHandler(Mouse.PreviewMouseUpEvent, new MouseButtonEventHandler((_, _) => CancelPress()), true);
+        AddHandler(Mouse.LostMouseCaptureEvent, new MouseEventHandler((_, _) => CancelPress()), true);
+        Deactivated += (_, _) => CancelPress();
+        PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) CancelPress(); };
         foreach (var el in new Control[] { Tree, Table, Home })
         {
             el.PreviewDragOver += Over; el.PreviewDrop += DropIt;
             el.PreviewDragLeave += (_, _) => ClearDrag();
-            el.PreviewMouseLeftButtonDown += StartDrag; el.PreviewMouseMove += Drag;
+            el.PreviewMouseMove += Drag;
         }
         Tree.PreviewMouseLeftButtonUp += (_, e) => { if (!busy && Ancestor<TreeViewItem>(e.OriginalSource)?.Tag is Item n && mode != "notes") Browse(n.key); };
         var previousBranch = "";
@@ -144,6 +151,7 @@ public partial class MainWindow : Window
     async Task Do(Func<Task> fn)
     {
         if (busy) return;
+        CancelPress();
         busy = true; Commit.IsEnabled = Push.IsEnabled = false;
         Workspace.IsHitTestVisible = false;
         if (data != null)
@@ -247,6 +255,7 @@ public partial class MainWindow : Window
             choice.Click += async (_, _) => { if (!choice.IsChecked) await Change(new { op = "type", n.key, value = t }); };
             menu.Items.Add(choice);
         }
+        GuardMenu(menu);
         menu.IsOpen = true;
     }
     void Column(string header, string field, int w = 0)
@@ -278,6 +287,7 @@ public partial class MainWindow : Window
         Column("发布 · Git", "published", 150); Column("修改 · Git", "modified", 150); Column("大小", "size", 86);
         Table.ItemsSource = (result ?? data.items.Where(x => x.Parent == k)).ToArray();
         var menu = Table.ContextMenu = new ContextMenu();
+        GuardMenu(menu);
         void Add(string label, Action act) { var item = new MenuItem { Header = label }; item.Click += (_, _) => act(); menu.Items.Add(item); }
         Add("打开", OpenItem); Add("用记事本打开正文", Edit); Add("重命名    F2", Rename);
         Add("导入文件替换正文", () => { if (Selected?.file.Length > 0) Import(false, true); });
@@ -369,18 +379,88 @@ public partial class MainWindow : Window
         while (d != null) { if (d is T a) return a; d = d is Visual ? VisualTreeHelper.GetParent(d) : (d as FrameworkContentElement)?.Parent; }
         return null;
     }
-    Point origin; Item? source;
+    (Control Owner, Item Item, Point Origin)? pending;
+    Item? activeDrag;
+    void CancelPress() => pending = null;
+    void GuardMenu(ContextMenu menu)
+    {
+        menu.Opened += (_, _) => CancelPress();
+        menu.Closed += (_, _) => CancelPress();
+    }
     void StartDrag(object sender, MouseButtonEventArgs e)
     {
-        if (Ancestor<Button>(e.OriginalSource) != null) { source = null; return; }
-        origin = e.GetPosition(this);
-        source = mode == "notes" ? Ancestor<DataGridRow>(e.OriginalSource)?.Item as Item ?? Ancestor<TreeViewItem>(e.OriginalSource)?.Tag as Item : null;
+        CancelPress();
+        if (busy || mode != "notes" || e.ChangedButton != MouseButton.Left ||
+            e.ClickCount > 1 || e.RightButton == MouseButtonState.Pressed ||
+            Table.ContextMenu?.IsOpen == true || Ancestor<ButtonBase>(e.OriginalSource) != null) return;
+        if (Ancestor<DataGridRow>(e.OriginalSource)?.Item is Item row)
+            pending = (Table, row, e.GetPosition(this));
+        else if (Ancestor<TreeViewItem>(e.OriginalSource)?.Tag is Item node)
+            pending = (Tree, node, e.GetPosition(this));
+    }
+    Item? TakeDrag(Control owner, Point position, bool leftOnly)
+    {
+        if (pending is not { } press) return null;
+        if (!leftOnly || busy || mode != "notes" || press.Owner != owner || Table.ContextMenu?.IsOpen == true)
+        {
+            CancelPress();
+            return null;
+        }
+        var movement = position - press.Origin;
+        if (Math.Abs(movement.X) < Math.Max(7, SystemParameters.MinimumHorizontalDragDistance) &&
+            Math.Abs(movement.Y) < Math.Max(7, SystemParameters.MinimumVerticalDragDistance)) return null;
+        CancelPress();
+        return press.Item;
     }
     void Drag(object sender, MouseEventArgs e)
     {
-        if (e.LeftButton != MouseButtonState.Pressed || source == null || busy || (origin - e.GetPosition(this)).Length < 7) return;
-        var n = source; source = null;
-        try { DragDrop.DoDragDrop((Control)sender, new DataObject(typeof(Item), n), DragDropEffects.Move); } finally { ClearDrag(); }
+        var item = TakeDrag((Control)sender, e.GetPosition(this),
+            e.LeftButton == MouseButtonState.Pressed && e.RightButton == MouseButtonState.Released);
+        if (item == null) return;
+        activeDrag = item;
+        try { DragDrop.DoDragDrop((Control)sender, new DataObject(typeof(Item), item), DragDropEffects.Move); }
+        finally { activeDrag = null; CancelPress(); ClearDrag(); }
+    }
+    void CheckDragGestures()
+    {
+        // Exercise the real routed input handlers without moving files or the system pointer.
+        var menu = Table.ContextMenu;
+        foreach (var item in Table.Items.Cast<Item>().GroupBy(x => x.folder).Select(g => g.First()))
+        {
+            Table.ScrollIntoView(item);
+            Table.UpdateLayout();
+            if (Table.ItemContainerGenerator.ContainerFromItem(item) is not DataGridRow row)
+                throw new Exception("找不到拖动测试行");
+            void MouseEvent(RoutedEvent evt, MouseButton button) =>
+                row.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, button) { RoutedEvent = evt });
+            void Press() => MouseEvent(Mouse.PreviewMouseDownEvent, MouseButton.Left);
+            void ExpectCanceled()
+            {
+                if (TakeDrag(Table, new Point(10000, 10000), true) != null)
+                    throw new Exception("关闭菜单后仍可触发上一次的拖动");
+            }
+            Press();
+            MouseEvent(Mouse.PreviewMouseUpEvent, MouseButton.Left);
+            ExpectCanceled();
+            Press();
+            MouseEvent(Mouse.PreviewMouseDownEvent, MouseButton.Right);
+            ExpectCanceled();
+            Press();
+            menu.RaiseEvent(new RoutedEventArgs(ContextMenu.OpenedEvent));
+            ExpectCanceled();
+            Press();
+            menu.RaiseEvent(new RoutedEventArgs(ContextMenu.ClosedEvent));
+            ExpectCanceled();
+            Press();
+            if (TakeDrag(Table, new Point(10000, 10000), false) != null)
+                throw new Exception("未按住左键时触发拖动");
+            ExpectCanceled();
+            Press();
+            if (pending is not { } down || TakeDrag(Table, down.Origin, true) != null ||
+                TakeDrag(Table, down.Origin + new Vector(32, 0), true) != item)
+                throw new Exception("正常拖动检测失败");
+            ExpectCanceled();
+        }
     }
     readonly TextBlock tip = new() { Foreground = Brushes.White, Padding = new Thickness(12, 8, 12, 8) };
     readonly Popup popup = new() { AllowsTransparency = true, IsHitTestVisible = false, Placement = PlacementMode.Relative };
@@ -406,7 +486,7 @@ public partial class MainWindow : Window
             text = replace ? "替换文件名和正文 · 保留 ID  →  " + key : "导入到 posts/" + key + "  ·  同名检查";
             return new { op = "import", files, key, replace };
         }
-        if (e.Data.GetData(typeof(Item)) is not Item src || src == n) return null;
+        if (activeDrag is not Item src || e.Data.GetData(typeof(Item)) is not Item dragged || dragged != src || src == n) return null;
         if (row != null && n != null && src.Parent == n.Parent)
         {
             double y = e.GetPosition(row).Y;
