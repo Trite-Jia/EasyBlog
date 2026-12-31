@@ -17,7 +17,7 @@
 </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
 </Style>
 <Style TargetType="TreeViewItem">
-<Setter Property="Foreground" Value="#DAE2F1"/><Setter Property="Padding" Value="5,6"/><Setter Property="IsExpanded" Value="True"/>
+<Setter Property="Foreground" Value="#DAE2F1"/><Setter Property="Padding" Value="5,6"/>
 </Style>
 <Style TargetType="DataGridColumnHeader">
 <Setter Property="Background" Value="#202630"/><Setter Property="Foreground" Value="#AAB7CC"/><Setter Property="Height" Value="36"/><Setter Property="Padding" Value="9,0"/>

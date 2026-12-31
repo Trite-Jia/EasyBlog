@@ -38,6 +38,8 @@ public partial class MainWindow : Window
     {
         var app = new Application();
         var w = new MainWindow();
+        if (args.Contains("--test")) w.treeFile = Path.Combine(Root, "manager", "obj", "tree-" + Guid.NewGuid() + ".json");
+        w.LoadTreeState();
         if (args.Contains("--test"))
         {
             w.Loaded += async (_, _) =>
@@ -56,6 +58,7 @@ public partial class MainWindow : Window
                     w.ShowStats(); w.ShowAssets(""); w.Browse("");
                     await w.Dispatcher.InvokeAsync(() => w.UpdateLayout(), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                     w.CheckDragGestures();
+                    await w.CheckTreeState();
                     var root = w.Tree.Items.Cast<TreeViewItem>().Single();
                     if (root.Header.ToString() != "posts" || !root.IsExpanded ||
                        !root.Items.Cast<TreeViewItem>().Select(t => (Item)t.Tag).SequenceEqual(w.data.items.Where(n => n.folder && n.Parent == "")))
@@ -87,6 +90,46 @@ public partial class MainWindow : Window
     string current = "", mode = "notes", filter = "", url = "";
     bool busy, building, publishing, filtered;
     readonly Dictionary<string, TreeViewItem> folders = new();
+    string treeFile = Path.Combine(Root, ".easyblog", "tree.json");
+    HashSet<string> expanded = new() { "" };
+    void LoadTreeState()
+    {
+        try
+        {
+            if (File.Exists(treeFile)) expanded = JsonSerializer.Deserialize<HashSet<string>>(File.ReadAllText(treeFile)) ?? new() { "" };
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            Status.Text = "无法读取目录状态，已使用默认设置";
+        }
+    }
+    void SaveTreeState()
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(treeFile)!);
+            var tmp = treeFile + ".tmp";
+            File.WriteAllText(tmp, JsonSerializer.Serialize(expanded));
+            File.Move(tmp, treeFile, true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Status.Text = "无法保存目录状态，本次打开期间仍会保留";
+        }
+    }
+    void ExpansionChanged(object sender, RoutedEventArgs e)
+    {
+        if (building || e.OriginalSource is not TreeViewItem { Tag: Item n } item) return;
+        // A hidden descendant keeps its own expansion preference.
+        if (item.IsExpanded ? expanded.Add(n.key) : expanded.Remove(n.key)) SaveTreeState();
+    }
+    void MoveTreeState(string from, string to)
+    {
+        string Map(string key) => key == from || key.StartsWith(from + "/", StringComparison.Ordinal) ? to + key[from.Length..] : key;
+        expanded = expanded.Select(Map).ToHashSet();
+        current = Map(current);
+        SaveTreeState();
+    }
     Item? Selected => Table.SelectedItem as Item;
     static Brush ColorOf(string c) => (Brush)new BrushConverter().ConvertFromString(c)!;
     static string FileAt(string k) => Path.Combine(Root, "posts", k.Replace('/', '\\'));
@@ -100,6 +143,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        Tree.AddHandler(TreeViewItem.ExpandedEvent, new RoutedEventHandler(ExpansionChanged));
+        Tree.AddHandler(TreeViewItem.CollapsedEvent, new RoutedEventHandler(ExpansionChanged));
         PreviewKeyDown += (_, e) => { if (busy && e.Key != Key.System) e.Handled = true; };
         // A popup may consume the click that dismisses it. Never reuse an earlier press.
         AddHandler(Mouse.PreviewMouseDownEvent, new MouseButtonEventHandler(StartDrag), true);
@@ -201,13 +246,14 @@ public partial class MainWindow : Window
         {
             foreach (var x in data.items.Where(x => x.Parent == parent && x.folder))
             {
-                var t = new TreeViewItem { Header = x.name, Tag = x, ToolTip = x.key + "  ·  " + x.Kind, IsSelected = x.key == current };
+                var t = new TreeViewItem { Header = x.name, Tag = x, ToolTip = x.key + "  ·  " + x.Kind, IsExpanded = expanded.Contains(x.key) };
                 folders.Add(x.key, t); list.Add(t); Fill(t.Items, x.key);
             }
         }
-        var root = new TreeViewItem { Header = "posts", Tag = new Item("", "posts", folder: true), IsExpanded = true, ToolTip = "根目录 · 管理顶层笔记和文件夹" };
+        var root = new TreeViewItem { Header = "posts", Tag = new Item("", "posts", folder: true), IsExpanded = expanded.Contains(""), ToolTip = "根目录 · 管理顶层笔记和文件夹" };
         Tree.Items.Add(root); folders.Add("", root);
         Fill(root.Items, ""); building = false;
+        if (expanded.RemoveWhere(key => !folders.ContainsKey(key)) > 0) SaveTreeState();
         if (!data.items.Any(x => x.key == current && x.folder)) current = "";
         if (mode == "stats") ShowStats(); else if (mode == "assets") ShowAssets(filter); else Browse(current);
     }
@@ -234,6 +280,8 @@ public partial class MainWindow : Window
                 r = await Call(q);
                 if (r["confirm"] != null) throw new Exception("文件已变化，请重新导入");
             }
+            if (r["movedTo"] is JsonNode to)
+                MoveTreeState(JsonSerializer.SerializeToNode(args)!["key"]!.ToString(), to.ToString());
             await Refresh(false); Status.Text = r["message"] + "   ·   " + Status.Text;
         });
     }
@@ -295,7 +343,15 @@ public partial class MainWindow : Window
         if (folders.TryGetValue(k, out var target) && !target.IsSelected)
         {
             building = true;
-            try { target.IsSelected = true; } finally { building = false; }
+            try
+            {
+                // Selecting an invisible WPF item can expand its ancestors.
+                var visible = target;
+                for (var parent = target.Parent as TreeViewItem; parent != null; parent = parent.Parent as TreeViewItem)
+                    if (!parent.IsExpanded) visible = parent;
+                visible.IsSelected = true;
+            }
+            finally { building = false; }
         }
         current = k; Page("notes", result != null ? label : k == "" ? "posts" : "posts  /  " + k.Replace("/", "  /  "));
         Tool("↑ 上级", () => Browse(k.Contains('/') ? k[..k.LastIndexOf('/')] : ""));
@@ -440,6 +496,24 @@ public partial class MainWindow : Window
         activeDrag = item;
         try { DragDrop.DoDragDrop((Control)sender, new DataObject(typeof(Item), item), DragDropEffects.Move); }
         finally { activeDrag = null; CancelPress(); ClearDrag(); }
+    }
+    async Task CheckTreeState()
+    {
+        if (folders.Any(p => p.Value.IsExpanded != (p.Key == ""))) throw new Exception("默认目录状态错误");
+        var child = folders.Keys.FirstOrDefault(k => k.Contains('/'));
+        if (child == null) return;
+        var top = child.Split('/')[0];
+        folders[top].IsExpanded = true;
+        folders[child].IsExpanded = true;
+        folders[top].IsExpanded = false;
+        folders[""].IsExpanded = false;
+        await Refresh(false);
+        if (folders[""].IsExpanded || folders[top].IsExpanded || !folders[child].IsExpanded) throw new Exception("刷新丢失目录状态");
+        MoveTreeState(top, "test-parent");
+        expanded.Clear(); LoadTreeState();
+        if (!expanded.SetEquals(new[] { "test-parent" + child[top.Length..] })) throw new Exception("重启或移动后展开状态错误");
+        expanded = new() { "" }; File.Delete(treeFile);
+        await Refresh(false);
     }
     void CheckDragGestures()
     {

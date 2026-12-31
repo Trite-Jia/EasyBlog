@@ -81,7 +81,8 @@ test("isolated notebook: import, identity, order, assets, Git guards", (t) => {
   assert.equal(d.modifiedId, first);
   const src = path.join(tmp, "update.md");
   fs.writeFileSync(src, "new ![x](assets/lost.png)");
-  send("import", { files: [src], replace: true, key: "工具/Docker/renamed" });
+  const replaced = send("import", { files: [src], replace: true, key: "工具/Docker/renamed" });
+  assert.equal(replaced.movedTo, "工具/Docker/update");
   s = send("scan");
   assert.equal(s.assets.filter((x) => x.missing).length, 1);
   assert.equal(s.items.find((x) => x.name === "update").id, "one");
@@ -106,4 +107,7 @@ test("isolated notebook: import, identity, order, assets, Git guards", (t) => {
   git("switch", "-q", "-C", "main", first);
   assert.equal(send("scan").state.publish, false);
   assert.match(send("scan").state.info, /落后/);
+  const moved = send("move", {key:"工具/Docker", parent:"", name:"Docker新目录"});
+  assert.equal(moved.movedTo, "Docker新目录");
+  assert.ok(send("scan").items.some(x=>x.key==="Docker新目录/a"));
 });

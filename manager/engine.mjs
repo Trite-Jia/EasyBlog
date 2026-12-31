@@ -532,6 +532,7 @@ function importFiles(s, q) {
   if (to && to !== dest.key) move(s, dest, to);
   for (const x of updates) save(disk(x.key), x.data);
   return {
+    movedTo: to && to !== dest.key ? to : undefined,
     message: "导入完成 · 写入 " + updates.length + " 个文件，相同内容已跳过",
   };
 }
@@ -631,7 +632,7 @@ function main(q) {
         "无效目标",
       );
       move(s, n, join(q.parent, safe(q.name)));
-      break;
+      return { message: "已完成", movedTo: join(q.parent, q.name) };
     case "sort": {
       const keys = s.items
         .filter((x) => dir(x.key) === dir(n.key))
