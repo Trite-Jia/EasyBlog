@@ -59,6 +59,7 @@ public partial class MainWindow : Window
                     await w.Dispatcher.InvokeAsync(() => w.UpdateLayout(), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                     w.CheckDragGestures();
                     await w.CheckTreeState();
+                    await w.CheckHoverExpansion();
                     var root = w.Tree.Items.Cast<TreeViewItem>().Single();
                     if (root.Header.ToString() != "posts" || !root.IsExpanded ||
                        !root.Items.Cast<TreeViewItem>().Select(t => (Item)t.Tag).SequenceEqual(w.data.items.Where(n => n.folder && n.Parent == "")))
@@ -119,7 +120,7 @@ public partial class MainWindow : Window
     }
     void ExpansionChanged(object sender, RoutedEventArgs e)
     {
-        if (building || e.OriginalSource is not TreeViewItem { Tag: Item n } item) return;
+        if (building || previewing || e.OriginalSource is not TreeViewItem { Tag: Item n } item) return;
         // A hidden descendant keeps its own expansion preference.
         if (item.IsExpanded ? expanded.Add(n.key) : expanded.Remove(n.key)) SaveTreeState();
     }
@@ -143,6 +144,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        hoverTimer.Tick += ExpandHovered;
+        Closed += (_, _) => StopHover();
         Tree.AddHandler(TreeViewItem.ExpandedEvent, new RoutedEventHandler(ExpansionChanged));
         Tree.AddHandler(TreeViewItem.CollapsedEvent, new RoutedEventHandler(ExpansionChanged));
         PreviewKeyDown += (_, e) => { if (busy && e.Key != Key.System) e.Handled = true; };
@@ -154,8 +157,14 @@ public partial class MainWindow : Window
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) CancelPress(); };
         foreach (var el in new Control[] { Tree, Table })
         {
-            el.PreviewDragOver += Over; el.PreviewDrop += DropIt;
-            el.PreviewDragLeave += (_, _) => ClearDrag();
+            el.PreviewDragEnter += Over; el.PreviewDragOver += Over; el.PreviewDrop += DropIt;
+            el.PreviewDragLeave += (_, _) =>
+            {
+                ClearDrag();
+                // WPF also raises DragLeave between child visuals inside the tree.
+                if (activeDrag == null) Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background,
+                    new Action(() => { if (highlighted == null) RestoreTree(); }));
+            };
             el.PreviewMouseMove += Drag;
         }
         Tree.PreviewMouseLeftButtonUp += (_, e) =>
@@ -495,7 +504,7 @@ public partial class MainWindow : Window
         if (item == null) return;
         activeDrag = item;
         try { DragDrop.DoDragDrop((Control)sender, new DataObject(typeof(Item), item), DragDropEffects.Move); }
-        finally { activeDrag = null; CancelPress(); ClearDrag(); }
+        finally { activeDrag = null; CancelPress(); ClearDrag(); RestoreTree(); }
     }
     async Task CheckTreeState()
     {
@@ -559,8 +568,79 @@ public partial class MainWindow : Window
     readonly TextBlock tip = new() { Foreground = Brushes.White, Padding = new Thickness(12, 8, 12, 8) };
     readonly Popup popup = new() { AllowsTransparency = true, IsHitTestVisible = false, Placement = PlacementMode.Relative };
     Control? highlighted;
+    readonly System.Windows.Threading.DispatcherTimer hoverTimer = new() { Interval = TimeSpan.FromMilliseconds(700) };
+    readonly List<TreeViewItem> openedForDrag = new();
+    TreeViewItem? hovered;
+    bool previewing;
+
+    void StopHover()
+    {
+        hoverTimer.Stop();
+        hovered = null;
+    }
+    void TrackHover(TreeViewItem? target)
+    {
+        if (target == hovered) return;
+        StopHover();
+        if (busy || mode != "notes" || target is not { IsExpanded: false, HasItems: true, Tag: Item n }) return;
+        // The note's current parent can still lead to a valid subfolder.
+        if (activeDrag is { } src && (n.key == src.key || n.key.StartsWith(src.key + "/", StringComparison.Ordinal))) return;
+        hovered = target;
+        hoverTimer.Start();
+    }
+    void ExpandHovered(object? sender, EventArgs e)
+    {
+        var target = hovered;
+        StopHover();
+        if (busy || target == null || target.IsExpanded || !target.IsVisible || target != highlighted) return;
+        previewing = true;
+        try
+        {
+            openedForDrag.Add(target);
+            target.IsExpanded = true;
+        }
+        finally { previewing = false; }
+    }
+    void RestoreTree()
+    {
+        previewing = true;
+        try
+        {
+            for (int i = openedForDrag.Count - 1; i >= 0; i--) openedForDrag[i].IsExpanded = false;
+            openedForDrag.Clear();
+        }
+        finally { previewing = false; }
+    }
+    async Task CheckHoverExpansion()
+    {
+        var root = folders[""];
+        var branch = folders.Values.FirstOrDefault(t => t != root && t.HasItems && t.Parent == root);
+        if (branch == null) return;
+        root.IsExpanded = false;
+        highlighted = root;
+        TrackHover(root);
+        ClearDrag();
+        await Task.Delay(850);
+        if (root.IsExpanded) throw new Exception("移开鼠标后目录仍展开");
+        foreach (var target in new[] { root, branch })
+        {
+            Tree.UpdateLayout();
+            highlighted = target;
+            TrackHover(target);
+            await Task.Delay(350);
+            if (target.IsExpanded) throw new Exception("展开过早");
+            TrackHover(target);
+            await Task.Delay(550);
+            if (!target.IsExpanded || expanded.Count != 0) throw new Exception("逐层悬停展开或状态隔离失败");
+        }
+        ClearDrag(); RestoreTree();
+        if (root.IsExpanded || branch.IsExpanded) throw new Exception("临时展开未还原");
+        root.IsExpanded = true;
+        File.Delete(treeFile);
+    }
     void ClearDrag()
     {
+        StopHover();
         popup.IsOpen = false;
         if (highlighted != null) { highlighted.ClearValue(Control.BorderThicknessProperty); highlighted.ClearValue(Control.BorderBrushProperty); highlighted = null; }
     }
@@ -607,14 +687,15 @@ public partial class MainWindow : Window
         var next = (Control?)Ancestor<DataGridRow>(e.OriginalSource) ?? Ancestor<TreeViewItem>(e.OriginalSource);
         if (highlighted != null && highlighted != next) { highlighted.ClearValue(Control.BorderThicknessProperty); highlighted.ClearValue(Control.BorderBrushProperty); }
         highlighted = next;
+        TrackHover(activeDrag != null || e.Data.GetDataPresent(DataFormats.FileDrop) ? next as TreeViewItem : null);
         if (highlighted != null) { highlighted.BorderBrush = tip.Background; highlighted.BorderThickness = line == 0 ? new Thickness(2) : new Thickness(0, line < 0 ? 3 : 0, 0, line > 0 ? 3 : 0); }
     }
     void DropIt(object sender, DragEventArgs e)
     {
-        var plan = Plan(sender, e, out _, out _, out _); ClearDrag(); e.Handled = true;
+        var plan = Plan(sender, e, out _, out _, out _); ClearDrag(); RestoreTree(); e.Handled = true;
         if (plan != null) _ = Change(plan);
     }
-    void Help(object s, RoutedEventArgs e) => MessageBox.Show(this, "拖入空白处或目录以增量导入。单个文件拖到文章上直接替换文件名与内容，保留身份。父文档可右键导入替换。\n\n内部拖到文件夹中间移动，拖到行上沿或下沿排序。点击左侧 posts 管理顶层笔记和类型，拖到 posts 可移回根目录。Esc 取消。\n\n双击名称打开，单击类型列选择分类、专题、章节或恢复自动判断或用记事本编辑，F2 重命名，Delete 移入系统回收站。外部改动后点刷新。\n\n提交并推送会同步 main。点击发布才会运行 GitHub Actions。非 main、分离 HEAD、冲突、暂存或落后时请用 Git 处理。", "操作说明");
+    void Help(object s, RoutedEventArgs e) => MessageBox.Show(this, "拖入空白处或目录以增量导入。单个文件拖到文章上直接替换文件名与内容，保留身份。父文档可右键导入替换。\n\n内部拖到文件夹中间移动，拖到行上沿或下沿排序。点击左侧 posts 管理顶层笔记和类型，拖到 posts 可移回根目录。拖动时悬停左侧目录约 0.7 秒可临时展开，支持逐层进入。Esc 取消。\n\n双击名称打开，单击类型列选择分类、专题、章节或恢复自动判断或用记事本编辑，F2 重命名，Delete 移入系统回收站。外部改动后点刷新。\n\n提交并推送会同步 main。点击发布才会运行 GitHub Actions。非 main、分离 HEAD、冲突、暂存或落后时请用 Git 处理。", "操作说明");
     void CommitClick(object s, RoutedEventArgs e)
     {
         var issues = data.assets.Count(a => a.status == "失效");
