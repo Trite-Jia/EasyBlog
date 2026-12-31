@@ -147,8 +147,8 @@ function gitState(fetch = false) {
             : rows.length !== changes.length
               ? "有笔记以外的改动，请先用 Git 处理"
               : "";
-  const commit = !blocked && changes.length > 0,
-    push = !blocked && !offline && !rows.length && ahead > 0;
+  const commit = !blocked && (changes.length > 0 || ahead > 0),
+    publish = !blocked && !offline && !rows.length && ahead === 0;
   const state =
     blocked ||
     (changes.length
@@ -160,7 +160,8 @@ function gitState(fetch = false) {
     head,
     flags,
     commit,
-    push,
+    publish,
+    ahead,
     blocked,
     offline,
     info: branch + "   ·   " + state + (offline ? "   ·   无法连接远程" : ""),
@@ -571,7 +572,7 @@ function validate() {
 function main(q) {
   if (q.op === "remote") return gitState(true);
   let s = scan(
-    ["commit", "push", "refresh"].includes(q.op),
+    ["commit", "publish", "refresh"].includes(q.op),
     ["sort", "type"].includes(q.op),
   );
   const n = s.nodes.get(q.key);
@@ -675,11 +676,27 @@ function main(q) {
         );
       for (const k of q.files) recycle(k);
       break;
-    case "commit":
-    case "push": {
-      const push = q.op === "push";
-      check(state[q.op], state.info);
-      if (!push) persist(s);
+    case "publish": {
+      check(
+        state.publish && state.head === q.head,
+        "请先同步 main 并刷新，确认没有待提交的笔记",
+      );
+      const remote = git("remote", "get-url", "origin");
+      check(
+        /^(?:git@github\.com:|https:\/\/github\.com\/|ssh:\/\/git@github\.com\/)Trite-Jia\/EasyBlog(?:\.git)?$/i.test(
+          remote,
+        ),
+        "远程仓库不是 Trite-Jia/EasyBlog",
+      );
+      return { sha: state.head };
+    }
+    case "commit": {
+      check(
+        state.commit && q.head === state.head,
+        "仓库状态已改变，请刷新后重新提交",
+      );
+      const changed = Object.keys(state.flags).length > 0;
+      if (changed) persist(s);
       const version = () =>
         hash(
           git("diff", "--raw", "HEAD") +
@@ -703,27 +720,33 @@ function main(q) {
           git("status", "--porcelain=v1", "-z", "-uall") === before,
         "仓库状态发生变化，请刷新",
       );
-      if (push) {
-        git("push", "origin", state.head + ":refs/heads/main");
-        return { message: "已推送，正在检查部署", sha: state.head };
+      if (changed) {
+        const files = Object.keys(now.flags);
+        git("--literal-pathspecs", "add", "-A", "--", ...files);
+        try {
+          git(
+            "--literal-pathspecs",
+            "commit",
+            "--only",
+            "-m",
+            "更新笔记与目录（" + files.length + " 个文件）",
+            "--",
+            ...files,
+          );
+        } catch (e) {
+          git("--literal-pathspecs", "restore", "--staged", "--", ...files);
+          throw e;
+        }
       }
-      const files = Object.keys(now.flags);
-      git("--literal-pathspecs", "add", "-A", "--", ...files);
+      const head = git("rev-parse", "HEAD");
       try {
-        git(
-          "--literal-pathspecs",
-          "commit",
-          "--only",
-          "-m",
-          "更新笔记与目录（" + files.length + " 个文件）",
-          "--",
-          ...files,
+        git("push", "origin", head + ":refs/heads/main");
+      } catch {
+        throw Error(
+          "本地提交已保留，但推送失败。请检查网络、SSH 或远程分支，刷新后可点击「提交并推送」重试。",
         );
-      } catch (e) {
-        git("--literal-pathspecs", "restore", "--staged", "--", ...files);
-        throw e;
       }
-      return { message: "本地提交成功，可推送到远程" };
+      return { message: "已推送到 main，尚未发布", sha: head };
     }
     default:
       throw Error("未知操作");

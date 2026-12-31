@@ -1,8 +1,16 @@
 name: Publish EasyBlog
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
+    inputs:
+      revision:
+        description: '由管理器填写，手动发布时留空'
+        required: false
+        type: string
+      request_id:
+        description: '由管理器生成的发布编号'
+        required: false
+        type: string
+run-name: Publish EasyBlog ${{ inputs.request_id || github.run_id }}
 permissions:
   contents: read
   actions: read
@@ -18,6 +26,12 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - name: Verify requested main revision
+        env:
+          EXPECTED: ${{ inputs.revision }}
+        run: |
+          test "$GITHUB_REF" = refs/heads/main
+          test -z "$EXPECTED" || test "$GITHUB_SHA" = "$EXPECTED"
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0

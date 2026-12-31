@@ -49,6 +49,8 @@ test("isolated notebook: import, identity, order, assets, Git guards", (t) => {
   const first = git("rev-parse", "HEAD");
   git("update-ref", "refs/remotes/origin/main", first);
   let s = send("scan");
+  assert.equal(s.state.publish, true);
+  assert.equal(s.state.commit, false);
   send("type", { key: "工具/Docker/a", value: "专题" });
   assert.equal(send("scan").items.find((x) => x.name === "a").type, "专题");
   send("type", { key: "工具/Docker/a", value: "自动" });
@@ -70,6 +72,7 @@ test("isolated notebook: import, identity, order, assets, Git guards", (t) => {
   });
   assert.equal(send("scan").items.find((x) => x.name === "renamed").id, "one");
   assert.equal(send("scan").state.commit, true);
+  assert.equal(send("scan").state.publish, false);
   git("add", "-A");
   git("commit", "-qm", "rename");
   const get = () => articleDates(path.join(cwd, "my-blog"));
@@ -93,7 +96,7 @@ test("isolated notebook: import, identity, order, assets, Git guards", (t) => {
   send("move", { key: "工具", parent: "工具/Docker", name: "child" }, true);
   git("checkout", "-q", "--detach");
   assert.equal(send("scan").state.commit, false);
-  assert.equal(send("scan").state.push, false);
+  assert.equal(send("scan").state.publish, false);
   git("checkout", "-q", "main");
   git("add", "posts/test.md", "note-metadata.json");
   assert.equal(send("scan").state.commit, false);
@@ -101,6 +104,6 @@ test("isolated notebook: import, identity, order, assets, Git guards", (t) => {
   const latest = git("rev-parse", "HEAD");
   git("update-ref", "refs/remotes/origin/main", latest);
   git("switch", "-q", "-C", "main", first);
-  assert.equal(send("scan").state.push, false);
+  assert.equal(send("scan").state.publish, false);
   assert.match(send("scan").state.info, /落后/);
 });

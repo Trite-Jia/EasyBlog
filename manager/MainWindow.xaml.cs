@@ -22,7 +22,7 @@ public record Item(string key, string name, string type = "", string status = ""
     public string Kind => type + (custom ? " *" : "");
     public string Mark => status + (duplicate ? " · 重复" : "");
 }
-public record Git(string head, string info, Dictionary<string, string> flags, bool commit, bool push);
+public record Git(string head, string info, Dictionary<string, string> flags, bool commit, bool publish, int ahead);
 public record Snapshot(Git state, Item[] items, Item[] assets, int words, string total);
 public partial class MainWindow : Window
 {
@@ -56,6 +56,14 @@ public partial class MainWindow : Window
                     w.ShowStats(); w.ShowAssets(""); w.Browse("");
                     await w.Dispatcher.InvokeAsync(() => w.UpdateLayout(), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                     w.CheckDragGestures();
+                    var roots = w.Tree.Items.Cast<TreeViewItem>().Select(t => (Item)t.Tag).ToArray();
+                    if (!roots.SequenceEqual(w.data.items.Where(n => n.Parent == ""))) throw new Exception("根目录项目不完整");
+                    foreach (var n in roots.Where(n => !n.folder))
+                    {
+                        w.ShowTreeItem(n);
+                        if (w.Selected != n) throw new Exception("无法定位独立文章");
+                    }
+                    w.Browse(""); w.UpdateLayout();
                     if (w.Table.Columns[1] is not DataGridTemplateColumn) throw new Exception("类型列缺少选择器");
                     var image = new System.Windows.Media.Imaging.RenderTargetBitmap((int)w.ActualWidth, (int)w.ActualHeight, 96, 96, PixelFormats.Pbgra32);
                     image.Render((Visual)w.Content);
@@ -77,7 +85,7 @@ public partial class MainWindow : Window
     }
     Snapshot data = null!;
     string current = "", mode = "notes", filter = "", url = "";
-    bool busy, building;
+    bool busy, building, publishing;
     Item? Selected => Table.SelectedItem as Item;
     static Brush ColorOf(string c) => (Brush)new BrushConverter().ConvertFromString(c)!;
     static string FileAt(string k) => Path.Combine(Root, "posts", k.Replace('/', '\\'));
@@ -104,7 +112,16 @@ public partial class MainWindow : Window
             el.PreviewDragLeave += (_, _) => ClearDrag();
             el.PreviewMouseMove += Drag;
         }
-        Tree.PreviewMouseLeftButtonUp += (_, e) => { if (!busy && Ancestor<TreeViewItem>(e.OriginalSource)?.Tag is Item n && mode != "notes") Browse(n.key); };
+        Tree.PreviewMouseLeftButtonUp += (_, e) =>
+        {
+            if (!busy && Ancestor<TreeViewItem>(e.OriginalSource)?.Tag is Item n &&
+                (mode != "notes" || n.folder && current != n.key || !n.folder && Selected != n)) ShowTreeItem(n);
+        };
+        Tree.MouseDoubleClick += (_, e) =>
+        {
+            if (!busy && Ancestor<TreeViewItem>(e.OriginalSource)?.Tag is Item { folder: false } n)
+            { e.Handled = true; Open("notepad.exe", FileAt(n.file)); }
+        };
         var previousBranch = "";
         var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         string Head()
@@ -144,7 +161,7 @@ public partial class MainWindow : Window
             if (busy || data != local) return;
             data = local with { state = state };
             GitInfo.Text = state.info; GitInfo.ToolTip = state.info;
-            Commit.IsEnabled = state.commit; Push.IsEnabled = state.push;
+            Commit.IsEnabled = state.commit; Publish.IsEnabled = state.publish && !publishing;
         }
         catch { if (!busy && data == local) GitInfo.Text = local.state.info + "  ·  请刷新远程状态"; }
     }
@@ -152,7 +169,7 @@ public partial class MainWindow : Window
     {
         if (busy) return;
         CancelPress();
-        busy = true; Commit.IsEnabled = Push.IsEnabled = false;
+        busy = true; Commit.IsEnabled = Publish.IsEnabled = false;
         Workspace.IsHitTestVisible = false;
         if (data != null)
         {
@@ -172,7 +189,7 @@ public partial class MainWindow : Window
             Loading.IsIndeterminate = false;
             Splash.Visibility = Working.Visibility = Visibility.Collapsed;
             Spinner.RenderTransform.BeginAnimation(RotateTransform.AngleProperty, null);
-            Commit.IsEnabled = data?.state.commit == true; Push.IsEnabled = data?.state.push == true;
+            Commit.IsEnabled = data?.state.commit == true; Publish.IsEnabled = data?.state.publish == true && !publishing;
         }
     }
     async Task Refresh(bool remote)
@@ -185,10 +202,10 @@ public partial class MainWindow : Window
         building = true; Tree.Items.Clear();
         void Fill(ItemCollection list, string parent)
         {
-            foreach (var x in data.items.Where(x => x.Parent == parent && x.folder))
+            foreach (var x in data.items.Where(x => x.Parent == parent && (x.folder || parent == "")))
             {
-                var t = new TreeViewItem { Header = x.name, Tag = x, ToolTip = x.key + "  ·  " + x.Kind, IsSelected = x.key == current };
-                list.Add(t); Fill(t.Items, x.key);
+                var t = new TreeViewItem { Header = x.folder ? x.name : "▤  " + x.name, Tag = x, ToolTip = x.key + "  ·  " + x.Kind, IsSelected = x.key == current };
+                list.Add(t); if (x.folder) Fill(t.Items, x.key);
             }
         }
         Fill(Tree.Items, ""); building = false;
@@ -202,7 +219,7 @@ public partial class MainWindow : Window
         {
             ActionText.Text = Status.Text = JsonSerializer.SerializeToNode(args)!["op"]!.ToString() switch
             {
-                "commit" => "正在检查并构建网站…",
+                "commit" => "正在检查、提交并推送…",
                 "type" => "正在更新类型…",
                 "sort" => "正在保存阅读顺序…",
                 "move" => "正在移动或重命名笔记…",
@@ -222,7 +239,14 @@ public partial class MainWindow : Window
         });
     }
     void RefreshClick(object s, RoutedEventArgs e) => _ = Do(() => Refresh(true));
-    void TreeChange(object s, RoutedPropertyChangedEventArgs<object> e) { if (!building && Tree.SelectedItem is TreeViewItem { Tag: Item n }) Browse(n.key); }
+    void TreeChange(object s, RoutedPropertyChangedEventArgs<object> e) { if (!building && Tree.SelectedItem is TreeViewItem { Tag: Item n }) ShowTreeItem(n); }
+    void ShowTreeItem(Item n)
+    {
+        if (n.folder) { Browse(n.key); return; }
+        Browse(n.Parent);
+        Table.SelectedItem = n;
+        Table.ScrollIntoView(n);
+    }
     void RootClick(object s, RoutedEventArgs e) { if (!busy && data != null) Browse(""); }
     void AssetsClick(object s, RoutedEventArgs e) { if (!busy && data != null) ShowAssets(""); }
     void StatsClick(object s, RoutedEventArgs e) { if (!busy && data != null) ShowStats(); }
@@ -280,7 +304,6 @@ public partial class MainWindow : Window
         Tool("↑ 上级", () => Browse(k.Contains('/') ? k[..k.LastIndexOf('/')] : ""));
         Tool("导入文件", () => Import(false)); Tool("导入目录", () => Import(true));
         Tool("新建笔记", () => Create(false)); Tool("新建目录", () => Create(true));
-        Tool("调整类型", () => { if (Selected is { } n) TypeMenu(n, Table.Columns[1].GetCellContent(n) ?? Table); else MessageBox.Show("请先选择笔记或文件夹"); });
         Tool("新增与修改", () => Browse("", data.items.Where(x => x.status != ""), "新增与修改"));
         Tool("打开目录", () => Open(FileAt(k)));
         Column(result == null ? "名称" : "完整路径", result == null ? "Label" : "key"); Table.Columns.Add(new DataGridTemplateColumn { Header = "类型", CellTemplate = (DataTemplate)FindResource("TypePicker"), Width = 102 }); Column("状态", "Mark", 75);
@@ -520,46 +543,102 @@ public partial class MainWindow : Window
         var plan = Plan(sender, e, out _, out _, out _); ClearDrag(); e.Handled = true;
         if (plan != null) _ = Change(plan);
     }
-    void Help(object s, RoutedEventArgs e) => MessageBox.Show(this, "拖入空白处或目录以增量导入。单个文件拖到文章上直接替换文件名与内容，保留身份。父文档可右键导入替换。\n\n内部拖到文件夹中间移动，拖到行上沿或下沿排序。拖到左侧 posts 返回根目录。Esc 取消。\n\n双击名称打开，单击类型列选择分类、专题、章节或恢复自动判断或用记事本编辑，F2 重命名，Delete 移入系统回收站。外部改动后点刷新。\n\n提交先检查并构建，推送会发布 main 上全部待推提交。非 main、分离 HEAD、冲突、暂存或落后时请用 Git 处理。", "操作说明");
+    void Help(object s, RoutedEventArgs e) => MessageBox.Show(this, "拖入空白处或目录以增量导入。单个文件拖到文章上直接替换文件名与内容，保留身份。父文档可右键导入替换。\n\n内部拖到文件夹中间移动，拖到行上沿或下沿排序。拖到左侧 posts 返回根目录。Esc 取消。\n\n双击名称打开，单击类型列选择分类、专题、章节或恢复自动判断或用记事本编辑，F2 重命名，Delete 移入系统回收站。外部改动后点刷新。\n\n提交并推送会同步 main。点击发布才会运行 GitHub Actions。非 main、分离 HEAD、冲突、暂存或落后时请用 Git 处理。", "操作说明");
     void CommitClick(object s, RoutedEventArgs e)
     {
         var issues = data.assets.Count(a => a.status == "失效");
-        if (Confirm((issues > 0 ? $"注意：检测到 {issues} 个失效资源，请在资源管理中核对。\n" : "") + "检查网站并提交以下改动及笔记 ID 配置？\n" + string.Join("\n", data.state.flags.Take(15).Select(x => x.Value + "  " + x.Key))))
+        if (Confirm((issues > 0 ? $"注意：检测到 {issues} 个失效资源，请在资源管理中核对。\n" : "") + "检查并提交笔记改动，将全部待推提交同步到 main？网站不会自动发布。\n" + string.Join("\n", data.state.flags.Take(15).Select(x => x.Value + "  " + x.Key))))
         {
-            Status.Text = "检查与构建中…"; _ = Change(new { op = "commit" });
+            Status.Text = "检查与构建中…"; _ = Change(new { op = "commit", head = data.state.head });
         }
     }
-    void PushClick(object s, RoutedEventArgs e)
+    const string Workflow = "https://github.com/Trite-Jia/EasyBlog/actions/workflows/pages.yml";
+    const string Api = "https://api.github.com/repos/Trite-Jia/EasyBlog/actions";
+    static async Task<string> Authentication()
     {
-        if (!Confirm("检查并将本地 main 所有待推提交发布到 origin/main？")) return;
+        foreach (var key in new[] { "GH_TOKEN", "GITHUB_TOKEN" })
+            if (Environment.GetEnvironmentVariable(key) is string token && !string.IsNullOrWhiteSpace(token)) return token.Trim();
+        // Let Git Credential Manager provide the GitHub account or open its login UI.
+        var start = new ProcessStartInfo("git", "credential-manager get")
+        {
+            WorkingDirectory = Root,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardInputEncoding = new UTF8Encoding(false)
+        };
+        using var p = Process.Start(start)!;
+        var output = p.StandardOutput.ReadToEndAsync();
+        var errors = p.StandardError.ReadToEndAsync();
+        await p.StandardInput.WriteAsync("protocol=https\nhost=github.com\n\n");
+        p.StandardInput.Close();
+        await p.WaitForExitAsync();
+        await errors;
+        var line = (await output).Split('\n').FirstOrDefault(x => x.StartsWith("password=", StringComparison.Ordinal));
+        if (p.ExitCode != 0 || line == null) throw new Exception("GitHub 登录未完成。可点击状态栏前往 Actions 手动发布。");
+        return line[9..].Trim();
+    }
+    void PublishClick(object s, RoutedEventArgs e)
+    {
+        if (publishing || !Confirm("运行 GitHub Actions，发布远程 main 的 " + data.state.head[..8] + " 版本？")) return;
         _ = Do(async () =>
         {
-            ActionText.Text = Status.Text = "正在构建并推送…"; var r = await Call(new { op = "push" });
-            await Refresh(false); Status.Text = "已推送到远程";
-            _ = Watch(r["sha"]!.ToString());
+            ActionText.Text = Status.Text = "正在核对版本并请求发布…";
+            url = Workflow; Deploy.Text = "查看 Actions ↗";
+            var sha = data.state.head;
+            await Call(new { op = "publish", head = sha });
+            var ticket = Guid.NewGuid().ToString("N")[..12];
+            var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(25) };
+            try
+            {
+                http.DefaultRequestHeaders.UserAgent.ParseAdd("EasyBlog-Manager/1.0");
+                http.DefaultRequestHeaders.Authorization = new("Bearer", await Authentication());
+                var body = JsonSerializer.Serialize(new { @ref = "main", inputs = new { revision = sha, request_id = ticket } });
+                using var response = await http.PostAsync(Api + "/workflows/pages.yml/dispatches", new StringContent(body, Encoding.UTF8, "application/json"));
+                if (!response.IsSuccessStatusCode) throw new Exception("GitHub 未接受发布请求（" + (int)response.StatusCode + "）。请确认账号有 Actions 写入权限，或点击状态栏前往 Actions。");
+                var text = await response.Content.ReadAsStringAsync();
+                string? id = string.IsNullOrWhiteSpace(text) ? null : JsonNode.Parse(text)?["workflow_run_id"]?.ToString();
+                Status.Text = "已请求发布 " + sha[..8];
+                publishing = true;
+                _ = Watch(http, ticket, id);
+            }
+            catch { http.Dispose(); throw; }
         });
     }
     void Visit(object s, MouseButtonEventArgs e) { if (url != "") Open(url); }
-    async Task Watch(string sha)
+    async Task Watch(HttpClient http, string ticket, string? id)
     {
-        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(12) };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("EasyBlog-Manager/1.0");
-        url = "https://github.com/Trite-Jia/EasyBlog/actions"; Deploy.Text = "等待 GitHub Actions ↗";
-        for (int i = 0; i < 25; i++)
+        Deploy.Text = "等待 GitHub Actions ↗";
+        try
         {
-            await Task.Delay(12000);
-            try
+            for (int i = 0; i < 30; i++)
             {
-                var result = JsonNode.Parse(await http.GetStringAsync("https://api.github.com/repos/Trite-Jia/EasyBlog/actions/runs?head_sha=" + sha))!;
-                var run = result["workflow_runs"]!.AsArray().FirstOrDefault(x => x?["name"]?.ToString() == "Publish EasyBlog");
-                if (run == null) continue;
-                url = run["html_url"]!.ToString();
-                if (run["status"]!.ToString() == "completed") { Deploy.Text = run["conclusion"]!.ToString() == "success" ? "发布成功 ↗" : "发布未成功 · 查看日志 ↗"; return; }
-                Deploy.Text = "GitHub 正在部署 ↗";
+                await Task.Delay(10000);
+                try
+                {
+                    if (id == null)
+                    {
+                        var list = JsonNode.Parse(await http.GetStringAsync(Api + "/workflows/pages.yml/runs?event=workflow_dispatch&per_page=20"));
+                        id = list?["workflow_runs"]?.AsArray().FirstOrDefault(x => x?["display_title"]?.ToString() == "Publish EasyBlog " + ticket)?["id"]?.ToString();
+                        if (id == null) continue;
+                    }
+                    url = "https://github.com/Trite-Jia/EasyBlog/actions/runs/" + id;
+                    var run = JsonNode.Parse(await http.GetStringAsync(Api + "/runs/" + id));
+                    if (run?["status"]?.ToString() == "completed")
+                    {
+                        Deploy.Text = run["conclusion"]?.ToString() == "success" ? "发布成功 ↗" : "发布未成功 · 查看日志 ↗";
+                        return;
+                    }
+                    Deploy.Text = "GitHub 正在部署 ↗";
+                }
+                catch (HttpRequestException) { }
+                catch (TaskCanceledException) { }
+                catch (JsonException) { }
             }
-            catch (HttpRequestException) { }
-            catch (TaskCanceledException) { }
+            Deploy.Text = "未确认结果 · 查看 Actions ↗";
         }
-        Deploy.Text = "未确认结果 · 查看 Actions ↗";
+        finally { http.Dispose(); publishing = false; Publish.IsEnabled = !busy && data?.state.publish == true; }
     }
 }
