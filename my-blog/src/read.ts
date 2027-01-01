@@ -21,6 +21,63 @@ function layoutTree(initial = false) {
 tree.addEventListener("toggle", locateCurrent);
 wide.addEventListener("change", () => layoutTree());
 layoutTree(true);
+// Move only the highlight while the original tree still has both rows.
+const panel = tree.querySelector<HTMLElement>(".tree-scroll")!;
+const marker = document.createElement("div");
+marker.className = "selection-slide";
+panel.append(marker);
+let slide: Animation | undefined;
+function clearSlide() {
+  slide?.cancel();
+  slide = undefined;
+  panel.removeAttribute("data-sliding");
+}
+window.addEventListener("pageshow", clearSlide);
+panel.addEventListener("click", (event) => {
+  const link = (event.target as Element).closest<HTMLAnchorElement>("a[href]");
+  if (
+    !link ||
+    event.defaultPrevented ||
+    event.button ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.shiftKey ||
+    event.altKey ||
+    link.target ||
+    link.hasAttribute("download") ||
+    link.origin !== location.origin
+  )
+    return;
+  const current = panel.querySelector<HTMLElement>('[aria-current="page"]');
+  if (!current || link === current || reduced.matches || !marker.animate) {
+    clearSlide();
+    return;
+  }
+  const start = (slide ? marker : current).getBoundingClientRect();
+  const end = link.getBoundingClientRect();
+  const bounds = panel.getBoundingClientRect();
+  if (!start.height || !end.height) return;
+  event.preventDefault();
+  slide?.cancel();
+  panel.dataset.sliding = "";
+  function frame(rect: DOMRect) {
+    const x = rect.left - bounds.left + panel.scrollLeft;
+    const y = rect.top - bounds.top + panel.scrollTop;
+    return {
+      transform: `translate(${x}px,${y}px)`,
+      width: rect.width + "px",
+      height: rect.height + "px",
+    };
+  }
+  slide = marker.animate([frame(start), frame(end)], {
+    duration: 150,
+    easing: "cubic-bezier(.22,.72,.25,1)",
+    fill: "forwards",
+  });
+  slide.onfinish = (e) => {
+    if (e.target === slide) location.assign(link.href);
+  };
+});
 function track() {
   progress.style.transform =
     "scaleX(" +
