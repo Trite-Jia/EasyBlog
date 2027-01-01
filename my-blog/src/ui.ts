@@ -40,6 +40,29 @@ theme.onclick = async () => {
   }
 };
 const categories = document.querySelector<HTMLDetailsElement>("#categories")!;
+const nav = document.querySelector<HTMLElement>("#nav")!;
+const active = nav.querySelector<HTMLElement>(":scope > a[aria-current]");
+if (active) {
+  const indicator = document.createElement("span");
+  indicator.className = "nav-line";
+  nav.append(indicator);
+  function pointTo(item: HTMLElement) {
+    indicator.style.transform = `translateX(${item.offsetLeft}px)`;
+    indicator.style.width = item.offsetWidth + "px";
+  }
+  const reset = () => pointTo(categories.open ? categories : active);
+  nav
+    .querySelectorAll<HTMLElement>(":scope > a, #categories")
+    .forEach((item) => {
+      item.onpointerenter = () => pointTo(item);
+      item.addEventListener("focusin", () => pointTo(item));
+    });
+  nav.onpointerleave = reset;
+  nav.addEventListener("focusout", reset);
+  categories.addEventListener("toggle", reset);
+  new ResizeObserver(reset).observe(nav);
+  reset();
+}
 document.addEventListener("click", (e) => {
   if (!categories.contains(e.target as Node)) categories.open = false;
 });
@@ -50,9 +73,7 @@ categories.addEventListener("focusout", (e) => {
 const menu = document.querySelector<HTMLButtonElement>("#menu")!;
 menu.onclick = () => {
   categories.open = false;
-  menu.ariaExpanded = String(
-    document.querySelector("#nav")!.classList.toggle("open"),
-  );
+  menu.ariaExpanded = String(nav.classList.toggle("open"));
 };
 const bar = document.querySelector("#bar")!,
   topBtn = document.querySelector<HTMLButtonElement>("#topBtn")!;
@@ -102,11 +123,13 @@ async function search() {
     }
     if (id !== seq) return;
     results.textContent = hits.length ? "" : "没有匹配的文章";
-    for (const h of hits) {
+    results.scrollTop = 0;
+    for (const [index, h] of hits.entries()) {
       const a = document.createElement("a"),
         b = document.createElement("b"),
         s = document.createElement("small");
       a.href = h.url;
+      if (index < 6) a.style.setProperty("--delay", index * 22 + "ms");
       b.textContent = h.meta.title;
       s.textContent = h.excerpt.replace(/<\/?mark>/g, "");
       const trail = document.createElement("small");

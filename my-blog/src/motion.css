@@ -84,6 +84,47 @@
 #zoom img {
   transform-origin: top left;
 }
+.nav-line {
+  display: none;
+}
+@media (min-width: 741px) and (prefers-reduced-motion: no-preference) {
+  #nav {
+    position: relative;
+  }
+  #nav:has(.nav-line) > a[aria-current]::after {
+    display: none;
+  }
+  .nav-line {
+    display: block;
+    position: absolute;
+    left: 0;
+    bottom: -1px;
+    height: 2px;
+    pointer-events: none;
+    background: var(--green);
+    transition:
+      transform 0.21s cubic-bezier(0.24, 0.72, 0.24, 1),
+      width 0.18s;
+  }
+}
+#menu path {
+  transform-origin: center;
+}
+#menu[aria-expanded="true"] path:first-child {
+  transform: rotate(45deg) translateY(6px);
+}
+#menu[aria-expanded="true"] path:nth-child(2) {
+  opacity: 0;
+}
+#menu[aria-expanded="true"] path:last-child {
+  transform: rotate(-45deg) translateY(-6px);
+}
+#results a:focus-visible {
+  background: var(--wash);
+}
+.heading-copy .copied {
+  color: var(--green);
+}
 .codebar button:has(.copied) {
   color: var(--green);
 }
@@ -129,6 +170,85 @@
   transition: color 0.15s;
 }
 @media (prefers-reduced-motion: no-preference) {
+  #menu path {
+    transition:
+      transform 0.2s,
+      opacity 0.14s;
+  }
+  #bar button,
+  .pagination button,
+  .filters button,
+  .codebar button {
+    transition:
+      scale 0.12s,
+      background 0.18s,
+      color 0.18s,
+      border-color 0.18s;
+  }
+  :is(#bar, .pagination, .filters, .codebar) button:active:enabled {
+    scale: 0.94;
+  }
+  #results a:nth-child(-n + 6) {
+    animation: rise 0.17s var(--delay, 0ms) ease-out backwards;
+  }
+  #results a b,
+  .lesson svg,
+  .adjacent small:first-child,
+  .rows a > svg,
+  .feature .go,
+  .back svg {
+    transition:
+      translate 0.19s ease-out,
+      color 0.19s;
+  }
+  #results a b {
+    display: inline-block;
+  }
+  #results a:is(:hover, :focus-visible) b,
+  .lesson:is(:hover, :focus-visible) svg,
+  .adjacent a:last-child:is(:hover, :focus-visible) small:first-child {
+    translate: 4px 0;
+    color: var(--accent);
+  }
+  .adjacent a:first-child:is(:hover, :focus-visible) small:first-child,
+  .back:is(:hover, :focus-visible) svg {
+    translate: -4px 0;
+    color: var(--accent);
+  }
+  .rows a:is(:hover, :focus-visible) > svg,
+  .feature:is(:hover, :focus-visible) .go {
+    translate: 3px -3px;
+  }
+  .heading-copy .copied {
+    animation: check-in 0.21s ease-out;
+  }
+  #heading-status:not(:empty) {
+    animation: notice 1.8s ease-out both;
+  }
+  @keyframes notice {
+    0%,
+    100% {
+      opacity: 0;
+      translate: 0 6px;
+    }
+    10%,
+    90% {
+      opacity: 1;
+      translate: 0 0;
+    }
+  }
+  .prose :is(h1, h2, h3, h4, h5, h6):target {
+    animation: locate 1.4s 0.24s ease-out;
+  }
+  @keyframes locate {
+    15%,
+    40% {
+      background: color-mix(in srgb, var(--tone) 13%, transparent);
+    }
+    100% {
+      background: transparent;
+    }
+  }
   #bar {
     view-transition-name: navbar;
   }

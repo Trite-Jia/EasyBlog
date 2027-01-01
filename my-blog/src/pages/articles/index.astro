@@ -59,7 +59,7 @@ const cats = [...new Set(posts.map((p) => p.category))];
   const query = new URLSearchParams(location.search);
   cat.value = query.get("category") || "";
   topic.value = query.get("topic") || "";
-  function page(n: number) {
+  function page(n: number, direction?: number) {
     for (const option of topic.options) {
       option.hidden = !!(
         option.value &&
@@ -76,19 +76,35 @@ const cats = [...new Set(posts.map((p) => p.category))];
     const max = Math.ceil(matches.length / 8) || 1;
     n = Math.min(max, Math.max(1, Math.floor(n) || 1));
     rows.forEach((r) => (r.hidden = true));
-    matches.slice(8 * n - 8, n * 8).forEach((r) => (r.hidden = false));
+    const animate =
+      direction !== undefined &&
+      !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    matches.slice(8 * n - 8, n * 8).forEach((r, i) => {
+      r.hidden = false;
+      if (!animate) return;
+      r.animate(
+        [
+          {
+            opacity: 0,
+            translate: direction ? direction * 14 + "px 0" : "0 7px",
+          },
+          { opacity: 1, translate: "0 0" },
+        ],
+        { duration: 190, delay: i * 18, easing: "ease-out", fill: "backwards" },
+      );
+    });
     document.querySelector("#total")!.textContent =
       "共 " + matches.length + " 篇";
     document.querySelector(".pagination span")!.textContent = n + " / " + max;
     prev.disabled = n === 1;
     next.disabled = n === max;
     prev.onclick = () => {
-      page(n - 1);
-      window.scrollTo(0, 0);
+      page(n - 1, -1);
+      window.scrollTo({ top: 0, behavior: "instant" });
     };
     next.onclick = () => {
-      page(n + 1);
-      window.scrollTo(0, 0);
+      page(n + 1, 1);
+      window.scrollTo({ top: 0, behavior: "instant" });
     };
     const q = new URLSearchParams();
     if (cat.value) q.set("category", cat.value);
@@ -96,6 +112,6 @@ const cats = [...new Set(posts.map((p) => p.category))];
     if (n > 1) q.set("page", String(n));
     history.replaceState(null, "", location.pathname + (q.size ? "?" + q : ""));
   }
-  cat.onchange = topic.onchange = () => page(1);
+  cat.onchange = topic.onchange = () => page(1, 0);
   page(Number(query.get("page")));
 </script>

@@ -92,7 +92,13 @@ window.addEventListener("scroll", track, { passive: true });
 track();
 const linkIcon = document.querySelector<HTMLTemplateElement>("#heading-icon")!;
 const feedback = document.querySelector<HTMLElement>("#heading-status")!;
-let feedbackTimer: number;
+let feedbackTimer: number, copiedHeading: HTMLButtonElement | undefined;
+function resetHeading() {
+  if (copiedHeading)
+    copiedHeading.replaceChildren(linkIcon.content.cloneNode(true));
+  copiedHeading = undefined;
+  feedback.textContent = "";
+}
 article
   .querySelectorAll<HTMLElement>(".prose :is(h1,h2,h3,h4,h5,h6)[id]")
   .forEach((heading) => {
@@ -110,12 +116,17 @@ article
       url.hash = encodeURIComponent(heading.id);
       try {
         await navigator.clipboard.writeText(url.href);
-        feedback.textContent = "章节链接已复制";
         clearTimeout(feedbackTimer);
-        feedbackTimer = window.setTimeout(
-          () => (feedback.textContent = ""),
-          1800,
+        resetHeading();
+        copiedHeading = button;
+        button.replaceChildren(
+          document
+            .querySelector<HTMLTemplateElement>("#copied")!
+            .content.querySelector("svg")!
+            .cloneNode(true),
         );
+        feedback.textContent = "章节链接已复制";
+        feedbackTimer = window.setTimeout(resetHeading, 1800);
       } catch {
         window.prompt("请手动复制章节链接", url.href);
       }
